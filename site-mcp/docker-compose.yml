@@ -1,0 +1,12 @@
+# Coolify: recurso "Docker Compose" apontando para site-mcp/docker-compose.yml.
+# Domínio sugerido no serviço: https://mcp.agenciateleios.com.br (porta 3100).
+services:
+  site-mcp:
+    build:
+      context: ..
+      dockerfile: site-mcp/Dockerfile
+    restart: unless-stopped
+    environment:
+      MCP_TOKEN: ${MCP_TOKEN:-}   # opcional: com token, a URL vira /mcp/<token>
+    expose:
+      - "3100"
