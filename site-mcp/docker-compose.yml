@@ -1,5 +1,6 @@
 # Coolify: recurso "Docker Compose" apontando para site-mcp/docker-compose.yml.
 # Domínio sugerido no serviço: https://mcp.agenciateleios.com.br (porta 3100).
+# Variáveis em Environment Variables do Coolify (nunca no repositório).
 services:
   site-mcp:
     build:
@@ -7,6 +8,13 @@ services:
       dockerfile: site-mcp/Dockerfile
     restart: unless-stopped
     environment:
-      MCP_TOKEN: ${MCP_TOKEN:-}   # opcional: com token, a URL vira /mcp/<token>
+      MCP_TOKEN: ${MCP_TOKEN:-}         # obrigatório com GITHUB_TOKEN; a URL vira /mcp/<MCP_TOKEN>
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}   # liga a edição do site (sem ele, só leitura)
+      GITHUB_REPO: ${GITHUB_REPO:-eaidavid/teleios-studio}
+    volumes:
+      - site-mcp-data:/data             # cópia de trabalho e rascunho aberto
     expose:
       - "3100"
+
+volumes:
+  site-mcp-data:

@@ -1,14 +1,16 @@
 {
   "name": "teleios-site-mcp",
   "private": true,
-  "version": "1.0.0",
-  "description": "Servidor MCP com todo o conteúdo do site da Agência Teleios (agenciateleios.com.br).",
+  "version": "2.0.0",
+  "description": "Servidor MCP do site da Agência Teleios: consultar, editar, ver prévia e publicar agenciateleios.com.br.",
   "type": "module",
-  "bin": { "teleios-site-mcp": "src/stdio.js" },
+  "bin": {
+    "teleios-site-mcp": "src/stdio.js"
+  },
   "scripts": {
     "start": "node src/http.js",
     "stdio": "node src/stdio.js",
-    "test": "node test/smoke.js"
+    "test": "node test/smoke.js && node test/edicao.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.12.1",

@@ -1,14 +1,22 @@
 // Modo remoto (claude.ai, ChatGPT, qualquer cliente MCP por URL): Streamable HTTP, sem sessão.
 //   PORT=3100 node src/http.js
 // Com MCP_TOKEN definido, a URL vira /mcp/<MCP_TOKEN> (ou Authorization: Bearer <MCP_TOKEN>).
-// Sem MCP_TOKEN, fica aberta em /mcp — o conteúdo é o mesmo que já é público no site.
+// Sem MCP_TOKEN, fica aberta em /mcp (só leitura; o conteúdo já é público no site).
+// Com GITHUB_TOKEN, liga a edição e MCP_TOKEN passa a ser obrigatório.
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { criarServidor } from './servidor.js';
+import { edicaoLigada } from './repo.js';
 
 const PORT = Number(process.env.PORT || 3100);
 const TOKEN = process.env.MCP_TOKEN || '';
+
+
+if (edicaoLigada && !TOKEN) {
+  console.error('Com GITHUB_TOKEN (edição ligada), MCP_TOKEN é obrigatório: senão qualquer pessoa com a URL mexe no site.');
+  process.exit(1);
+}
 
 await criarServidor(); // valida o conteúdo já na partida
 
