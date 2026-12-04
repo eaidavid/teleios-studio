@@ -7,6 +7,7 @@
 import { q, leadRow, kvGet } from './db.js';
 import { CATEGORIES } from '../../web/src/data/seed.js';
 import { analyze } from '../../web/src/data/analysis.js';
+import { igFromRow, igFromText, completeInstagram } from './instagram.js';
 
 const SCRAPER = () => process.env.SCRAPER_URL || 'http://google-maps-scraper:8080';
 const UA = 'TeleiosRadar/1.0 (+https://agenciateleios.com.br)';
@@ -127,7 +128,8 @@ function fromGoogle(r, campaign) {
       whatsapp: /^\(?\d{2}\)?\s?9/.test(String(r.phone || '').replace(/^\+55\s?/, '')),
       website: host(site),
       websiteUrl: site && !/google\.|facebook\.com|instagram\.com|wa\.me|linktr\.ee/i.test(site) ? (site.startsWith('http') ? site : `https://${site}`) : '',
-      instagram: /instagram\.com\/([a-z0-9_.]+)/i.test(site) ? `@${site.match(/instagram\.com\/([a-z0-9_.]+)/i)[1]}` : '',
+      instagram: (() => { const h = igFromRow(r); return h ? `@${h}` : ''; })(),
+      instagramFonte: igFromRow(r) ? 'maps' : '',
       site: null,
       social: null,
       email: firstEmail(r.emails),
@@ -297,6 +299,11 @@ async function fetchSite(data) {
 }
 
 export async function enrich(data) {
+  const out = await readSite(data);
+  return completeInstagram(out);
+}
+
+async function readSite(data) {
   if (!data.website) return data;
   const started = Date.now();
   try {
@@ -304,7 +311,7 @@ export async function enrich(data) {
     if (!res) throw new Error('offline');
     const html = (await res.text()).slice(0, 600_000);
     const ms = Date.now() - started;
-    const ig = html.match(/instagram\.com\/([a-z0-9_.]{2,30})/i)?.[1];
+    const ig = igFromText(html);
     const mail = html.match(/mailto:([^"'?>\s]+)/i)?.[1] || html.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i)?.[0];
     const colors = brandColors(html);
     const abs = (u) => { try { return new URL(u.replace(/&amp;/g, '&'), res.url).href; } catch { return null; } };
@@ -315,7 +322,8 @@ export async function enrich(data) {
     const logo = abs(html.match(/<img[^>]+(?:src)=["']([^"']*logo[^"']*)["']/i)?.[1] || '') || null;
     return {
       ...data,
-      instagram: data.instagram || (ig && !['p', 'reel', 'explore', 'accounts'].includes(ig.toLowerCase()) ? `@${ig}` : ''),
+      instagram: data.instagram || (ig ? `@${ig}` : ''),
+      instagramFonte: data.instagram ? data.instagramFonte : (ig ? 'site' : ''),
       email: data.email || (mail && !/\.(png|jpe?g|webp|svg)$/i.test(mail) ? mail : ''),
       site: {
         mobile: /<meta[^>]+name=["']viewport/i.test(html),
@@ -382,7 +390,7 @@ export async function hunt(campaign, { engine = 'google', log = () => {}, resume
         if (exists.rows.length) {
           // já está no funil: só completa fotos, avaliações e nome limpo
           const cur = exists.rows[0].data; const add = {};
-          for (const k of ['brandName', 'gallery', 'reviewSamples', 'hours', 'hoursTable', 'websiteUrl', 'about']) if (it.data[k] && (!cur[k] || !cur[k].length || (k === 'hours' && String(cur[k]).startsWith('{')))) add[k] = it.data[k];
+          for (const k of ['brandName', 'gallery', 'reviewSamples', 'hours', 'hoursTable', 'websiteUrl', 'about', 'instagram', 'instagramFonte']) if (it.data[k] && (!cur[k] || !cur[k].length || (k === 'hours' && String(cur[k]).startsWith('{')))) add[k] = it.data[k];
           if (add.gallery) add.photos = add.gallery.length;
           if (cur.category !== it.data.category && campaign.category) add.category = it.data.category;
           if (Object.keys(add).length) await q('update leads set data = data || $2 where id = $1', [exists.rows[0].id, add]);

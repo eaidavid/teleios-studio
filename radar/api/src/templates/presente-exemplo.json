@@ -1,0 +1,45 @@
+{
+  "slug": "rota-do-sofa",
+  "leadId": 116,
+  "marca": "Rota do Sofá",
+  "cidade": "Anápolis/GO",
+  "nota": "5,0",
+  "avaliacoes": 26,
+  "whatsappAgencia": "5515981763815",
+  "assinatura": "Agência Teleios",
+  "paleta": { "fundo": "#F4EFE8", "tinta": "#2B2118", "destaque": "#B07A4A" },
+  "figura": "sofa",
+  "fita": "na medida da sua sala",
+  "introFrase": "Alguém parou para olhar a Rota do Sofá com calma.",
+  "bio": {
+    "nome": "Rota do Sofá | Sofá sob medida",
+    "texto": "Sofá sob medida em Anápolis/GO\nDo tamanho e do jeito da sua sala\nAtendemos Anápolis e região, também à distância\nOrçamento no WhatsApp ↓",
+    "explicacao": "Coloquem **\"Sofá sob medida\"** no campo Nome: é ele que faz o perfil aparecer quando alguém pesquisa isso no Instagram. A bio fala do que os clientes mais elogiam, o sofá do tamanho certo e o atendimento pelo WhatsApp."
+  },
+  "destaques": [
+    { "titulo": "Modelos", "sub": "Os sofás que vocês já fizeram", "icone": "sofa" },
+    { "titulo": "Entregas", "sub": "O sofá chegando na casa do cliente", "icone": "caminhao" },
+    { "titulo": "Clientes", "sub": "Prints das avaliações nota 5", "icone": "estrela" },
+    { "titulo": "Orçamento", "sub": "Como pedir: medida, modelo e tecido", "icone": "conversa" }
+  ],
+  "posts": [
+    { "tipo": "passos", "nome": "Como funciona", "porque": "Tira a dúvida de quem nunca comprou sob medida.", "rotulo": "ROTA DO SOFÁ · SOB MEDIDA", "titulo": "Seu sofá nasce na medida da sua sala.", "passos": ["Você manda a medida do espaço", "Escolhe o modelo e o tecido", "Recebe o sofá pronto em casa"], "rodape": "Orçamento pelo WhatsApp · (62) 99361-1078" },
+    { "tipo": "avaliacao", "nome": "A palavra de uma cliente", "porque": "Avaliação real: prova que ninguém discute.", "citacao": "Meu sofá ficou lindo, pronto em menos de 1 semana!", "autor": "Vitória Mota" },
+    { "tipo": "citacao", "nome": "Mora longe? Tudo pelo WhatsApp", "porque": "Abre a venda para Pirenópolis e região.", "rotulo": "ANÁPOLIS E REGIÃO", "titulo": "Mora longe? Dá pra fazer tudo pelo WhatsApp.", "citacao": "Fiz tudo pelo WhatsApp. Serviço rápido e de confiança.", "autor": "Cintia Pereira, cliente de Pirenópolis" }
+  ],
+  "reels": [
+    { "gancho": "Essa sala tinha 2,10 m. Olha o sofá que coube nela.", "roteiro": "A trena medindo a parede → o sofá sendo feito → o sofá encaixado na sala. Até 20 segundos.", "legenda": "Sofá pronto não sabe o tamanho da sua sala. O nosso sabe." },
+    { "gancho": "3 erros de quem compra sofá pronto.", "roteiro": "Não passa na porta → fica grande demais na sala → o tecido não aguenta criança e pet. Um erro por corte, falando pra câmera.", "legenda": "Sob medida evita os três. Manda a medida da sua sala." },
+    { "gancho": "Ela pediu na segunda. Olha a reação.", "roteiro": "O sofá saindo da loja → chegando na casa → a cliente vendo pela primeira vez. Peçam autorização pra filmar.", "legenda": "Cada entrega é uma sala nova. Qual vai ser a sua?" }
+  ],
+  "melhorias": {
+    "intro": "A Rota do Sofá tem nota 5,0 no Google. Os clientes elogiam o acabamento, o prazo e o atendimento. O problema não é o sofá: é quem procura e não encontra vocês.",
+    "itens": [
+      { "titulo": "Quem pesquisa \"sofá sob medida Anápolis\" não acha um site de vocês", "texto": "Acha o site do concorrente, com fotos e botão de orçamento, e pede lá." },
+      { "titulo": "O perfil no Google Maps não tem nenhuma foto", "texto": "O cliente vê a nota 5, mas não vê um sofá sequer. Perfil sem foto recebe menos clique." },
+      { "titulo": "26 avaliações nota 5 que podiam ser 100", "texto": "Cliente feliz que não avalia é venda que ninguém vê. Quem tem mais avaliações aparece antes no Maps." }
+    ]
+  },
+  "contador": "",
+  "eventos": ""
+}

@@ -10,7 +10,10 @@ const int = (a, b) => Math.floor(a + rnd() * (b - a + 1));
 
 export const STAGES = [
   { id: 'found', name: 'Encontradas', short: 'Encontrada', color: '#6E7A80' },
+  { id: 'gift', name: 'Presente pronto', short: 'Presente pronto', color: '#B07A4A' },
   { id: 'sent', name: 'Abordadas', short: 'Abordada', color: '#6F86C8' },
+  { id: 'accepted', name: 'Aceitou o presente', short: 'Aceitou', color: '#5FA8A0' },
+  { id: 'opened', name: 'Abriu o presente', short: 'Abriu', color: '#3FB59A' },
   { id: 'reply', name: 'Responderam', short: 'Respondeu', color: '#E8B04A' },
   { id: 'qual', name: 'Qualificadas', short: 'Qualificada', color: '#C98BE8' },
   { id: 'prop', name: 'Proposta', short: 'Proposta', color: '#FF7A59' },
