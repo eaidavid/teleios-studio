@@ -11,6 +11,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { z } from 'zod';
 import { q, leadRow, siteRow, requestRow, completeRequests } from './db.js';
 import { hunt, huntStatus, cleanName } from './cacador.js';
+import { completeInstagram } from './instagram.js';
 import { enqueue, waStatus } from './whatsapp.js';
 import { kvGet, kvSet } from './db.js';
 import { seedSettings as defaults } from '../../web/src/data/seed.js';
@@ -126,6 +127,91 @@ function buildServer() {
     description: 'Move o lead para outra etapa do funil.',
     inputSchema: { id: z.number().int(), etapa: z.enum(STAGE_IDS) },
   }, async ({ id, etapa }) => (await patchLead(id, { stage: etapa, lastContactAt: Date.now() })) ? text('Etapa atualizada.') : fail('Lead não existe.'));
+
+  server.registerTool('achar_instagram', {
+    description: 'Procura o Instagram de leads que estão sem: primeiro no perfil do Google Maps e no site, depois numa pesquisa na web que confere se o @ bate com o nome. Sem lead_id, roda nos leads sem Instagram (até "limite"). O que vier da pesquisa fica marcado como instagramFonte "busca": confira antes de usar.',
+    inputSchema: { lead_id: z.number().int().optional(), limite: z.number().int().min(1).max(60).optional() },
+  }, async ({ lead_id, limite = 20 }) => {
+    const { rows } = lead_id
+      ? await q('select id, data from leads where id = $1', [lead_id])
+      : await q("select id, data from leads where coalesce(data->>'instagram','') = '' and coalesce(data->>'blocked','') = '' order by id desc limit $1", [limite]);
+    const out = [];
+    for (const r of rows) {
+      const d = await completeInstagram(r.data);
+      if (d.instagram && d.instagram !== r.data.instagram) await patchLead(r.id, { instagram: d.instagram, instagramFonte: d.instagramFonte });
+      out.push({ id: r.id, nome: r.data.brandName || r.data.name, instagram: d.instagram || null, fonte: d.instagramFonte || null });
+      await new Promise((ok) => setTimeout(ok, 1500)); // ritmo calmo para a pesquisa não bloquear
+    }
+    return text({ achados: out.filter((x) => x.instagram).length, total: out.length, leads: out });
+  });
+
+  const presenteSchema = {
+    lead_id: z.number().int(),
+    titulo: z.string().optional().describe('Padrão: "Fizemos isso para a <marca>. É de graça, e é de vocês."'),
+    introFrase: z.string().optional().describe('Frase do suspense. Padrão: "Alguém parou para olhar a <marca> com calma."'),
+    figura: z.enum(['sofa', 'vitrine']).optional().describe('Desenho do topo; vitrine serve para qualquer negócio'),
+    fita: z.string().optional().describe('Texto curto na fita acima do desenho, ex.: "na medida da sua sala"'),
+    paleta: z.object({ fundo: z.string(), tinta: z.string(), destaque: z.string() }).optional().describe('Hex. Padrão: cores do lead'),
+    bio: z.object({ nome: z.string().describe('Campo Nome do Instagram, com a palavra que o cliente pesquisa'), texto: z.string().max(150), explicacao: z.string().describe('Por que essa bio; aceita **negrito**') }),
+    destaques: z.array(z.object({ titulo: z.string(), sub: z.string(), icone: z.enum(['sofa', 'caminhao', 'estrela', 'conversa', 'camera', 'coracao', 'etiqueta', 'relogio', 'local', 'antes']), imagem: z.string().optional() })).min(3).max(6),
+    posts: z.array(z.object({
+      tipo: z.enum(['passos', 'avaliacao', 'citacao']), nome: z.string(), porque: z.string(), rotulo: z.string().optional(), titulo: z.string().optional(),
+      passos: z.array(z.string()).optional(), rodape: z.string().optional(), citacao: z.string().optional(), autor: z.string().optional(), imagem: z.string().optional().describe('Arte pronta (Photoshop): substitui a versão tipográfica'),
+    })).min(1).max(4),
+    reels: z.array(z.object({ gancho: z.string(), roteiro: z.string(), legenda: z.string(), imagem: z.string().optional() })).min(1).max(3),
+    melhorias: z.object({ intro: z.string(), itens: z.array(z.object({ titulo: z.string(), texto: z.string() })).min(2).max(4) }),
+  };
+  server.registerTool('criar_presente', {
+    description: [
+      'Cria (ou atualiza) a página do presente de um lead: bio nova, capas de destaque, posts fixados, ideias de Reels e, no fim, os pontos que a agência resolve.',
+      'Antes: ver_lead. Só fatos reais: citações saem das avaliações do Google (reviewSamples), sem inventar prazo, preço ou serviço.',
+      'Devolve o link público (/presente/<slug>), que conta aberturas e move o lead para "Abriu o presente". O lead vai para a etapa "Presente pronto".',
+    ].join(' '),
+    inputSchema: presenteSchema,
+  }, async (args) => {
+    const l = await getLead(args.lead_id);
+    if (!l) return fail('Lead não existe.');
+    const marca = l.brandName || cleanName(l.name);
+    const cores = l.brand?.colors?.length >= 3 ? l.brand.colors : l.palette || [];
+    const { lead_id, ...conteudo } = args;
+    const dados = {
+      marca, leadId: lead_id, cidade: [l.city, 'GO'].filter(Boolean).join('/'),
+      nota: String(l.rating || '').replace('.', ','), avaliacoes: l.reviews || 0,
+      whatsappAgencia: process.env.AGENCIA_WHATSAPP || '5515981763815', assinatura: 'Agência Teleios',
+      paleta: { fundo: cores[0] || '#F4EFE8', tinta: cores[1] || '#2B2118', destaque: cores[2] || '#B07A4A' },
+      ...conteudo,
+    };
+    const { rows: ex } = await q('select slug from presentes where lead_id = $1', [lead_id]);
+    let slug = ex[0]?.slug;
+    if (!slug) {
+      const base = marca.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || `lead-${lead_id}`;
+      const { rows: taken } = await q('select 1 from presentes where slug = $1', [base]);
+      slug = taken.length ? `${base}-${lead_id}` : base;
+    }
+    await q(`insert into presentes(lead_id, slug, data) values ($1, $2, $3)
+             on conflict (lead_id) do update set data = excluded.data, updated_at = now()`, [lead_id, slug, dados]);
+    const url = `${(process.env.PRESENTE_URL || `${process.env.PUBLIC_URL || ''}/presente`).replace(/\/$/, '')}/${slug}`;
+    const patch = { presente: url };
+    if (l.stage === 'found') patch.stage = 'gift';
+    await patchLead(lead_id, patch);
+    await logActivity('presente', `presente da ${marca} pronto`).catch(() => {});
+    return text({ ok: true, link: url, proximo_passo: 'Mande a 1ª mensagem SEM o link (pergunte se pode mandar). Quando responder "pode", mande o link.' });
+  });
+
+  server.registerTool('ver_presentes', {
+    description: 'Lista os presentes criados e o que cada lead fez: quantas vezes abriu, se copiou a bio, se leu até o fim e se clicou em "Quero ajuda". Use para saber quem está quente.',
+    inputSchema: { lead_id: z.number().int().optional() },
+  }, async ({ lead_id }) => {
+    const { rows } = lead_id
+      ? await q('select p.*, l.stage from presentes p join leads l on l.id = p.lead_id where p.lead_id = $1', [lead_id])
+      : await q('select p.*, l.stage from presentes p join leads l on l.id = p.lead_id order by p.updated_at desc limit 50');
+    return text(rows.map((r) => {
+      const ev = r.eventos || [];
+      const n = (t) => ev.filter((e) => e.tipo === t).length;
+      const last = ev.length ? new Date(Math.max(...ev.map((e) => e.em))).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : null;
+      return { lead_id: r.lead_id, marca: r.data.marca, etapa: r.stage, slug: r.slug, aberturas: n('abriu'), copiou_bio: n('copiou-bio') > 0, leu_ate_o_fim: n('chegou-fim') > 0, clicou_quero_ajuda: n('cta') > 0, ultima_atividade: last };
+    }));
+  });
 
   server.registerTool('anotar', {
     description: 'Adiciona uma nota ao lead.',

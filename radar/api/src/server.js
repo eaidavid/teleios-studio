@@ -13,6 +13,7 @@ import { registerMcp } from './mcp.js';
 import { resume as resumeWhatsapp } from './whatsapp.js';
 import { resumeHunts } from './cacador.js';
 import { logActivity } from './routes.js';
+import { renderPresente } from './templates/presente.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DIST = process.env.WEB_DIST || path.resolve(here, '../../web/dist');
@@ -37,6 +38,36 @@ app.get('/p/:slug', async (req, reply) => {
     ].join('; ')).send(rows[0].html);
   }
   return reply.type('text/html').send(await readFile(path.join(DIST, 'previa.html'), 'utf8'));
+});
+
+/* Presente da prospecção: página pública por lead + contador de aberturas */
+const BOT_UA = /whatsapp|facebookexternalhit|facebot|twitterbot|telegrambot|slackbot|discordbot|linkedinbot|googlebot|bingbot|bot\b|crawler|spider|preview/i;
+const EVENTOS = new Set(['abriu', 'copiou-bio', 'chegou-fim', 'cta']);
+async function registrarEvento(slug, tipo, req) {
+  const ua = String(req.headers['user-agent'] || '');
+  if (!EVENTOS.has(tipo) || BOT_UA.test(ua)) return;
+  const ev = { tipo, em: Date.now(), cel: /mobile|android|iphone/i.test(ua) };
+  const { rows } = await q("update presentes set eventos = (eventos || $2::jsonb), updated_at = now() where slug = $1 returning lead_id, data", [slug, JSON.stringify([ev])]);
+  if (!rows[0]) return;
+  if (tipo === 'abriu') {
+    await q("update leads set stage = case when stage in ('found','gift','sent','accepted') then 'opened' else stage end, updated_at = now() where id = $1", [rows[0].lead_id]);
+  }
+  const nomes = { abriu: 'abriu o presente', 'copiou-bio': 'copiou a bio do presente', 'chegou-fim': 'leu o presente até o fim', cta: 'clicou em "Quero ajuda" no presente' };
+  await logActivity('presente', `${rows[0].data.marca} ${nomes[tipo]}`).catch(() => {});
+}
+app.get('/presente/:slug', async (req, reply) => {
+  const { rows } = await q('select data from presentes where slug = $1', [req.params.slug]);
+  if (!rows[0]) return reply.code(404).type('text/html').send('<h1 style="font-family:sans-serif">Presente não encontrado</h1>');
+  registrarEvento(req.params.slug, 'abriu', req).catch(() => {});
+  const html = renderPresente({ ...rows[0].data, eventos: `/presente/${req.params.slug}/e` });
+  return reply.type('text/html').header('x-robots-tag', 'noindex').header('content-security-policy', [
+    "default-src 'self'", "script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com", "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:", 'img-src * data: blob:', "connect-src 'self'", "frame-ancestors 'self'",
+  ].join('; ')).send(html);
+});
+app.post('/presente/:slug/e', async (req, reply) => {
+  await registrarEvento(req.params.slug, String(req.query.e || ''), req).catch(() => {});
+  return reply.code(204).send();
 });
 
 /* Teleios Motion Kit (animações das prévias) */

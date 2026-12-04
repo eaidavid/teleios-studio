@@ -104,7 +104,7 @@ export async function sendNow(leadId, text, by = 'Você') {
   const r = lead.waJid ? { jid: lead.waJid, lid: lead.waLid } : await resolveJid(lead.phone);
   const sent = await wa.sock.sendMessage(r.jid, { text });
   const data = { ...rows[0].data, waJid: r.jid, waLid: r.lid || lead.waLid || null, waSentJid: sent?.key?.remoteJid || null, lastContactAt: Date.now() };
-  await q("update leads set data = $2, stage = case when stage = 'found' then 'sent' else stage end, updated_at = now() where id = $1", [leadId, data]);
+  await q("update leads set data = $2, stage = case when stage in ('found','gift') then 'sent' else stage end, updated_at = now() where id = $1", [leadId, data]);
   await pushMsg(leadId, { t: 'out', by, me: by === 'Você', text, at: Date.now() });
   return { ok: true };
 }
@@ -136,7 +136,7 @@ async function onIncoming(m) {
   await pushMsg(row.id, { t: 'in', text, at: Date.now(), intent: isOut ? 'sem_interesse' : undefined }, 'me');
   const data = { ...row.data, lastReplyAt: Date.now(), waLid: row.data.waLid || (m.key.remoteJid?.endsWith('@lid') ? m.key.remoteJid : null) };
   if (isOut) data.blocked = 'Pediu para não ser contatado';
-  await q("update leads set data = $2, stage = case when stage in ('found','sent') then 'reply' else stage end, updated_at = now() where id = $1", [row.id, data]);
+  await q("update leads set data = $2, stage = case when stage in ('found','gift','sent') then (case when exists (select 1 from presentes p where p.lead_id = leads.id) then 'accepted' else 'reply' end) when stage = 'opened' then 'reply' else stage end, updated_at = now() where id = $1", [row.id, data]);
   await q("delete from outbox where lead_id = $1 and status = 'pending'", [row.id]); // não insiste depois da resposta
   await q('insert into activity(bot, text) values ($1, $2)', ['triagem', `${row.data.name} respondeu${isOut ? ' (pediu para parar)' : ''}; a conversa é sua agora`]);
 }

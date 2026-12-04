@@ -78,6 +78,16 @@ create table if not exists outbox (
   sent_at timestamptz
 );
 create index if not exists outbox_status_idx on outbox(status);
+create table if not exists presentes (
+  id serial primary key,
+  lead_id int not null references leads(id) on delete cascade,
+  slug text unique not null,
+  data jsonb not null,
+  eventos jsonb not null default '[]',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create unique index if not exists presentes_lead_idx on presentes(lead_id);
 create table if not exists activity (
   id serial primary key,
   bot text not null,
