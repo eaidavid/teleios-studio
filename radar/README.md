@@ -82,6 +82,17 @@ Conectar o WhatsApp (QR code) continua só pelo painel.
 
 Exemplo de pedido livre: *"Pegue os 5 leads sem prévia com maior oportunidade, analise cada um e crie a prévia usando as cores da marca."*
 
+### Assistente pelo WhatsApp
+Do seu celular, mande um pedido para o **número comercial do Radar**: *"procure 10 vagas de suporte e aplique"*,
+*"como está o funil hoje?"*, *"quem respondeu e espera retorno?"*. O Radar repassa ao Claude (API da Anthropic),
+que executa com os MCPs do Radar, do Vagas e do site e responde no WhatsApp: primeiro "Recebi!" e, no fim, o relatório.
+
+- Só os números em `ASSISTENTE_NUMEROS` dão ordens; o resto segue o fluxo normal de leads. Mensagem de grupo nunca vale como ordem.
+- Variáveis no Coolify: `ANTHROPIC_API_KEY`, `ASSISTENTE_NUMEROS`, `VAGAS_MCP_URL`, `SITE_MCP_URL` (o MCP do Radar entra sozinho via `PUBLIC_URL` + `MCP_TOKEN`).
+- Ele lembra as últimas mensagens ("e as de QA?"). Para começar do zero, mande **limpa**.
+- Faz sozinho o que você pediu; o que não pediu e mexe com outras pessoas ou não tem volta (mandar mensagem a lead, excluir, desligar o modo ensaio, publicar o site), ele pergunta antes.
+- Custo: cada pedido usa a API da Anthropic (cobrada por uso, à parte da assinatura do claude.ai). O modelo pode ser trocado em `ASSISTENTE_MODELO`.
+
 ### Caçador
 Em Campanhas, use **Buscar agora** para rodar no Google Maps (gosom) ou **OSM** para rodar no OpenStreetMap, que é gratuito. A busca roda uma por vez, com ritmo baixo e sem rodízio de proxy. Empresas repetidas são ignoradas. Depois da busca, o Radar visita o site de cada empresa para pegar as cores da marca, o Instagram e o e-mail, além de checar celular, velocidade e agendamento.
 

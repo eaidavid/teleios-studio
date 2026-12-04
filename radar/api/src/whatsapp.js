@@ -7,6 +7,7 @@ import QRCode from 'qrcode';
 import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, Browsers } from '@whiskeysockets/baileys';
 import { q, kvGet, kvSet, leadRow } from './db.js';
 import { seedSettings } from '../../web/src/data/seed.js';
+import { remetenteAutorizado, atender } from './assistente.js';
 
 const AUTH_DIR = process.env.WA_AUTH_DIR || '/data/wa-auth';
 const log = pino({ level: 'warn' });
@@ -128,6 +129,14 @@ async function findLeadByJid(m) {
 async function onIncoming(m) {
   if (m.key.fromMe || !m.message || m.key.remoteJid?.endsWith('@g.us') || m.key.remoteJid === 'status@broadcast') return;
   const text = m.message.conversation || m.message.extendedTextMessage?.text || m.message.imageMessage?.caption || (m.message.audioMessage ? '[áudio]' : m.message.imageMessage ? '[imagem]' : '[mensagem]');
+  // Pedido do David (número autorizado) para o assistente: não é lead, vai para o Claude
+  const dono = remetenteAutorizado(m.key);
+  if (dono) {
+    const responder = (t) => wa.sock.sendMessage(m.key.remoteJid, { text: t });
+    if (text.startsWith('[')) return responder('Por enquanto eu só entendo mensagens de texto. Escreve o pedido? 🙂');
+    atender(dono, text, responder).catch((e) => log.warn(e));
+    return;
+  }
   const row = await findLeadByJid(m);
   if (!row) return; // não é lead do Radar: ignora (o WhatsApp do celular continua normal)
   const settings = await kvGet('settings', seedSettings);

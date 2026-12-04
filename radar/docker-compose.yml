@@ -13,6 +13,11 @@ services:
       PREVIEW_URL: ${PREVIEW_URL:-https://radar.agenciateleios.com.br/p}
       SCRAPER_URL: http://google-maps-scraper:8080
       PEXELS_API_KEY: ${PEXELS_API_KEY:-}
+      # Assistente pelo WhatsApp (opcional): pedidos do seu número viram tarefas do Claude
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ASSISTENTE_NUMEROS: ${ASSISTENTE_NUMEROS:-}   # seu celular, ex.: 5515999999999 (vários: separe por vírgula)
+      VAGAS_MCP_URL: ${VAGAS_MCP_URL:-}             # https://vagas.agenciateleios.com.br/mcp/<token do Vagas>
+      SITE_MCP_URL: ${SITE_MCP_URL:-}               # https://mcp.agenciateleios.com.br/mcp/<token do site>
     volumes:
       - radar-data:/data   # sessão do WhatsApp (não apaga ao atualizar)
     depends_on:
