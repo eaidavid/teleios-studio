@@ -70,6 +70,16 @@ Ferramentas disponíveis:
 
 **Fila do Claude:** no Radar, os botões "Pedir ao Claude" (lead, prévia, seleção em massa) e "Mandar para a fila" da Reunião da manhã guardam pedidos. No chat do Claude, diga **"Faz os pedidos do Radar"**: ele chama `ver_fila`, faz tudo e os links aparecem no painel. Ferramentas extras: `ver_fila`, `concluir_pedido`, `criar_campanha`, `status_busca`.
 
+**Operações do dia a dia** (`api/src/mcp-operacoes.js`), o mesmo que o painel faz:
+- Hoje: `resumo_do_dia` (bom para relatório)
+- Conversas: `ver_conversas`, `ver_conversa`, `responder_lead` (envia na hora, exige confirmacao="enviar"), `assumir_conversa`, `resolver_conversa`
+- Aprovação e envio: `ver_aprovacoes`, `aprovar_mensagem`, `rejeitar_mensagem`, `ver_fila_de_envio`, `cancelar_envio`, `status_whatsapp`
+- Robôs e configurações: `ver_robos`, `ajustar_robo`, `ver_configuracoes`, `ajustar_configuracoes`
+- Leads: `criar_lead`, `atualizar_lead`, `leads_em_massa` (mover, etiquetar, bloquear), `excluir_leads` (exige confirmacao="excluir"), `analise_automatica`, `marcar_previa_enviada`
+- Campanhas: `listar_campanhas`, `atualizar_campanha`, `buscar_agora`, `excluir_campanha`
+
+Conectar o WhatsApp (QR code) continua só pelo painel.
+
 Exemplo de pedido livre: *"Pegue os 5 leads sem prévia com maior oportunidade, analise cada um e crie a prévia usando as cores da marca."*
 
 ### Caçador
