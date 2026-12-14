@@ -49,7 +49,7 @@ echo "entrada https: $EP_HTTPS · http: $EP_HTTP · certificados: $RESOLVER"
 cat > docker-compose.vps.yml <<YML
 services:
   radar:
-    networks: [default, coolify]
+    networks: [default, coolify, kit-net]
     labels:
       - traefik.enable=true
       - traefik.docker.network=coolify
@@ -68,7 +68,11 @@ networks:
 YML
 
 say "Construindo e subindo (a primeira vez leva alguns minutos)"
-docker compose -p teleios-radar -f docker-compose.yml -f docker-compose.vps.yml up -d --build </dev/null
+if [ -n "$(docker compose -p teleios-radar ps -q radar 2>/dev/null)" ]; then
+  bash deploy/radar2.sh
+else
+  RADAR2_BACKUP_CONFIRMED=1 docker compose -p teleios-radar -f docker-compose.yml -f docker-compose.vps.yml up -d --build </dev/null
+fi
 
 say "Esperando o Radar responder"
 for i in $(seq 1 60); do

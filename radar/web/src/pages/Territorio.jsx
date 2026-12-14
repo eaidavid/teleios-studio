@@ -5,10 +5,16 @@ import { useStore } from '../data/store';
 import { STAGES } from '../data/seed';
 import { useApp } from '../App';
 import { ScoreRing, ease } from '../components/ui';
+import TerritoryMap from '../components/TerritoryMap';
 
 const W = 1000, H = 625;
 
 export default function Territorio() {
+  const live = useStore((s) => s.session.mode === 'api');
+  return live ? <TerritoryMap /> : <DemoTerritorio />;
+}
+
+function DemoTerritorio() {
   const app = useApp();
   const leads = useStore((s) => s.leads);
   const [off, setOff] = useState([]);

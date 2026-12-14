@@ -7,12 +7,14 @@ import {
 import { actions, useStore } from '../data/store';
 import { AskClaude } from '../components/ClaudeQueue';
 import BriefButton from '../components/BriefButton';
+import IntelligenceLead from '../components/IntelligenceLead';
 import { STAGES } from '../data/seed';
 import { useApp } from '../App';
 import { Avatar, Drawer, Empty, ScoreRing, StageChip, ago, ease, money, toast } from '../components/ui';
 
 const TABS = [
   { id: 'geral', label: 'Visão geral', icon: User },
+  { id: 'inteligencia', label: 'Inteligência e diagnósticos', icon: ScanSearch },
   { id: 'ia', label: 'Análise da IA', icon: Sparkles },
   { id: 'conversa', label: 'Conversa', icon: MessagesSquare },
   { id: 'historico', label: 'Histórico', icon: Clock },
@@ -53,7 +55,7 @@ function Analysis({ lead }) {
           <span className="label">Oportunidade para a agência</span>
           <p style={{ color: 'var(--text)', fontSize: 14.5 }}>{a.summary}</p>
           <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-            <span className="pill ok"><BadgeDollarSign />{money(a.ticket.oneOff)} {a.ticket.monthly ? `+ ${money(a.ticket.monthly)}/mês` : ''}</span>
+            {a.services.length > 0 && <span className="pill ok"><BadgeDollarSign />{money(a.ticket.oneOff)} {a.ticket.monthly ? `+ ${money(a.ticket.monthly)}/mês` : ''}</span>}
             <span className="pill cool">Força do negócio {a.strength}</span>
             <button type="button" className="link" onClick={run}><RefreshCw size={12} />Refazer análise</button>
             <AskClaude kind="analise" leads={[lead.id]} label="Claude analisar" className="link" />
@@ -64,9 +66,9 @@ function Analysis({ lead }) {
       <div className="parts">
         {PART.map(({ k, label, icon: Icon }, i) => (
           <div className="part" key={k}>
-            <div className="part-top"><span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Icon size={14} />{label}</span><strong className="tnum">{a.parts[k]}</strong></div>
+            <div className="part-top"><span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Icon size={14} />{label}</span><strong className="tnum">{a.parts[k] ?? '—'}</strong></div>
             <div className="bar"><motion.i style={{ background: a.parts[k] >= 70 ? 'var(--hot)' : a.parts[k] >= 45 ? 'var(--warn)' : 'var(--green)' }} initial={{ width: 0 }} animate={{ width: `${a.parts[k]}%` }} transition={{ delay: i * 0.08, duration: 0.8, ease }} /></div>
-            <small className="faint" style={{ fontSize: 11 }}>{a.parts[k] >= 70 ? 'Grande oportunidade' : a.parts[k] >= 45 ? 'Pode melhorar' : 'Está ok'}</small>
+            <small className="faint" style={{ fontSize: 11 }}>{a.parts[k] == null ? 'Não verificado' : a.parts[k] >= 70 ? 'Ponto para investigar' : a.parts[k] >= 45 ? 'Revisar evidências' : 'Sem falha identificada'}</small>
           </div>
         ))}
       </div>
@@ -219,6 +221,7 @@ export default function LeadDrawer({ id, onClose }) {
                     )}
                   </>
                 )}
+                {tab === 'inteligencia' && <IntelligenceLead key={lead.id} lead={lead} />}
                 {tab === 'ia' && <Analysis lead={lead} />}
                 {tab === 'conversa' && (conv ? (
                   <div style={{ display: 'grid', gap: 10 }}>

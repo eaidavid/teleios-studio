@@ -8,6 +8,7 @@ import { actions, getState, useStore } from '../data/store';
 import { pipeline } from '../data/botStats';
 import { useApp } from '../App';
 import { AskClaude, PHRASE } from '../components/ClaudeQueue';
+import IntelligenceCampaign from '../components/IntelligenceCampaign';
 import { CountUp, Empty, StageChip, ago, ease, itemAnim, listAnim, toast } from '../components/ui';
 
 const fmtTime = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -100,6 +101,7 @@ export default function Campanha() {
         </div>
       </div>
 
+      <IntelligenceCampaign key={c.id} campaign={c} />
       <HuntCard c={c} live={live} />
 
       <motion.section className="flow" variants={listAnim} initial="hidden" animate="show" aria-label="Funil dos robôs">

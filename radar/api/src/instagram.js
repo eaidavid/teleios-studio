@@ -5,7 +5,7 @@
 //  3. "busca": pesquisa na web "<nome> <cidade> instagram" e confere se o @ bate com o nome
 // O campo instagramFonte guarda de onde veio; "busca" deve ser conferido antes de usar.
 
-const BLOCK = new Set(['p', 'reel', 'reels', 'explore', 'accounts', 'stories', 'tv', 'direct', 'about', 'developer', 'legal', 'instagram', 'web', 'share']);
+const BLOCK = new Set(['p', 'reel', 'reels', 'explore', 'accounts', 'stories', 'tv', 'direct', 'about', 'developer', 'legal', 'instagram', 'web', 'share', 'embed', 'embed.js', 'login', 'search']);
 const GENERIC = new Set(['moveis', 'planejados', 'planejado', 'clinica', 'estetica', 'odonto', 'odontologia', 'academia', 'studio', 'estudio', 'loja', 'store', 'oficial', 'goiania', 'anapolis', 'aparecida', 'goias', 'brasil', 'center', 'centro', 'servicos', 'design', 'interiores', 'ambientes', 'restaurante', 'pizzaria', 'barbearia', 'otica', 'pet', 'shop', 'imoveis', 'imobiliaria', 'advocacia', 'fisioterapia', 'sob', 'medida', 'comercio', 'industria', 'ltda', 'eireli']);
 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

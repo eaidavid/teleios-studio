@@ -2,6 +2,7 @@
 //   https://radar.agenciateleios.com.br/mcp/<MCP_TOKEN>
 // O Claude lê os leads, salva análises e cria a página-prévia; o link sai na hora.
 import { timingSafeEqual } from 'node:crypto';
+import { registerIntelligenceTools } from './intelligence/mcp.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -40,7 +41,7 @@ const brief = (l) => ({
 });
 
 function buildServer() {
-  const server = new McpServer({ name: 'teleios-radar', version: '1.0.0' }, { instructions: 'Radar de prospecção da Agência Teleios. Antes de criar prévia, escrever mensagem ou analisar, SEMPRE chame guia_de_criacao com o tipo certo e siga o padrão (nada de cara de modelo/IA; identidade autêntica; animações do Teleios Motion Kit; fotos reais; nada inventado). Quando o usuário pedir para fazer os pedidos/a fila do Radar, chame ver_fila e atenda cada pedido. Português do Brasil, tom próximo e direto.' });
+  const server = new McpServer({ name: 'teleios-radar', version: '2.0.0' }, { instructions: 'Radar de prospecção da Agência Teleios. Antes de criar prévia, escrever mensagem ou analisar, SEMPRE chame guia_de_criacao com o tipo certo e siga o padrão (nada de cara de modelo/IA; identidade autêntica; animações do Teleios Motion Kit; fotos reais; nada inventado). Quando o usuário pedir para fazer os pedidos/a fila do Radar, chame ver_fila e atenda cada pedido. Português do Brasil, tom próximo e direto.' });
 
   server.registerTool('guia_de_criacao', {
     description: 'LEIA ANTES (e siga à risca) de criar prévia — é o manual do robô Webdesigner, com método, tipografia, cor, layouts, coreografia, textos, playbooks por segmento, snippets e rubrica de qualidade — ou (tipo "previa"), escrever mensagem ("mensagem") ou analisar ("analise"). Traz o padrão de qualidade da Agência Teleios, as instruções que o David escreveu para cada robô no Radar e, para prévias, o kit de animações. Siga à risca.',
@@ -447,6 +448,7 @@ function buildServer() {
     inputSchema: { campanha_id: z.number().int() },
   }, async ({ campanha_id }) => text(huntStatus(campanha_id) || { state: 'idle' }));
 
+  registerIntelligenceTools(server);
   return server;
 }
 

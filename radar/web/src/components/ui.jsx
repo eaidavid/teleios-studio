@@ -38,7 +38,7 @@ export function ScoreRing({ value = 0, size = 38, stroke = 4, lg = false }) {
         <motion.circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={c} initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c - (c * value) / 100 }} transition={{ duration: 1, ease }} />
       </svg>
-      <b className="tnum">{value}</b>
+      <b className="tnum">{value == null ? '—' : value}</b>
     </span>
   );
 }

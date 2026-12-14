@@ -14,6 +14,8 @@ import { resume as resumeWhatsapp } from './whatsapp.js';
 import { resumeHunts } from './cacador.js';
 import { logActivity } from './routes.js';
 import { renderPresente } from './templates/presente.js';
+import { registerIntelligenceRoutes } from './intelligence/routes.js';
+import { startWorker, stopWorker, retention } from './intelligence/service.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DIST = process.env.WEB_DIST || path.resolve(here, '../../web/dist');
@@ -23,6 +25,7 @@ await app.register(cookie);
 guard(app);
 registerAuth(app);
 registerRoutes(app);
+registerIntelligenceRoutes(app);
 registerMcp(app);
 
 /* Página-prévia pública: HTML próprio (escrito pelo Claude) ou o construtor */
@@ -83,4 +86,10 @@ await migrate();
 await ensureAdmin();
 await resumeWhatsapp();
 resumeHunts((t) => logActivity('cacador', t)).catch(() => {});
+startWorker(app.log);
+retention().catch((err) => app.log.error({ err }, 'radar2 retention'));
+const retentionTimer = setInterval(() => retention().catch((err) => app.log.error({ err }, 'radar2 retention')), 86400000);
+retentionTimer.unref();
+app.addHook('onClose', async () => { clearInterval(retentionTimer); await stopWorker(); });
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => app.close().then(() => process.exit(0), () => process.exit(1)));
 await app.listen({ host: '0.0.0.0', port: Number(process.env.PORT) || 3000 });
