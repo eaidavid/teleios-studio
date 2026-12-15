@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { evidence, mergeEvidence, sameEstablishment, calculateScore, analyzeReviews, comparePeers, publicDiagnosis, socialProfile, validEmail, urlKind, buildIntelligence } from '../../web/src/data/intelligence.js';
 import { analyze } from '../../web/src/data/analysis.js';
 import { leadMatches, opportunity, temperature } from '../../web/src/data/leadView.js';
@@ -25,7 +26,25 @@ test('municípios usam código e nome da fonte oficial sem aceitar UF livre', as
   assert.deepEqual(data.map(({ id, name }) => [id, name]), [[5201405, 'Aparecida de Goiânia'], [5208707, 'Goiânia']]);
   await assert.rejects(() => ibgeMunicipalities('../GO'), /UF inválida/);
 });
-import { parseCsv, normalizeRow } from '../src/intelligence/collectors.js';
+import { parseCsv, normalizeRow, collectorHealth } from '../src/intelligence/collectors.js';
+test('Kit recebe Host local e chave mesmo quando roda em outro nome Docker', async () => {
+  const server = createServer((req, res) => {
+    res.statusCode = req.headers.host === 'localhost:8080' && req.headers['x-api-key'] === 'test-only' ? 200 : 421;
+    res.end('[]');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const oldUrl = process.env.MAPS_KIT_URL, oldKey = process.env.MAPS_KIT_API_KEY;
+  try {
+    process.env.MAPS_KIT_URL = `http://127.0.0.1:${server.address().port}`;
+    process.env.MAPS_KIT_API_KEY = 'test-only';
+    const health = await collectorHealth('kit');
+    assert.equal(health.status, 'available', JSON.stringify(health));
+  } finally {
+    if (oldUrl === undefined) delete process.env.MAPS_KIT_URL; else process.env.MAPS_KIT_URL = oldUrl;
+    if (oldKey === undefined) delete process.env.MAPS_KIT_API_KEY; else process.env.MAPS_KIT_API_KEY = oldKey;
+    server.close();
+  }
+});
 import { escapeHtml, renderDiagnosis, eventToken, verifyEvent } from '../src/intelligence/diagnosis.js';
 
 test('campos ausentes não viram falhas ou uma mensagem acusatória', () => {
