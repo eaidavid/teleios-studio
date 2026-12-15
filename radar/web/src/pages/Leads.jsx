@@ -1,20 +1,25 @@
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Globe, Instagram, MessageCircle, Minus, Pencil, Plus, Search, SlidersHorizontal, Tag, Trash2, Users, X,
+  ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Globe, Instagram, LayoutGrid, List, MapPin, MessageCircle, Minus, Pencil, Plus, Search, SlidersHorizontal, Tag, Trash2, Users, X,
 } from 'lucide-react';
 import { actions, exportCsv, useStore } from '../data/store';
 import { CATEGORIES, STAGES } from '../data/seed';
 import { useApp } from '../App';
 import { Avatar, Empty, Popover, ScoreRing, StageChip, ago, ease, toast } from '../components/ui';
+import { AskClaude } from '../components/ClaudeQueue';
+import { leadMatches, opportunity, temperature } from '../data/leadView';
+import { webUrl } from '../data/intelligence';
 
 const PRESENCE = [
-  { id: 'nosite', label: 'Sem site', test: (l) => !l.website },
-  { id: 'noig', label: 'Sem Instagram', test: (l) => !l.instagram },
-  { id: 'igstop', label: 'Instagram parado (30+ dias)', test: (l) => l.social && l.social.lastPostDays > 30 },
-  { id: 'wa', label: 'Com WhatsApp', test: (l) => l.whatsapp },
-  { id: 'noads', label: 'Não anuncia', test: (l) => !l.ads },
+  { id: 'nosite', label: 'Site não localizado' },
+  { id: 'noig', label: 'Instagram não localizado' },
+  { id: 'igstop', label: 'Instagram parado (30+ dias)' },
+  { id: 'wa', label: 'Com WhatsApp' },
+  { id: 'conflicts', label: 'Dados conflitantes' },
+  { id: 'verified', label: 'Com dados verificados' },
 ];
+const HEAT = [{ id: 'hot', label: 'Quentes' }, { id: 'warm', label: 'Mornos' }, { id: 'cold', label: 'Frios' }, { id: 'unknown', label: 'Não classificados' }];
 const PAGE = 15;
 
 function MultiFilter({ label, icon, options, value, onChange }) {
@@ -47,34 +52,38 @@ export default function Leads() {
   const [stages, setStages] = useState([]);
   const [cats, setCats] = useState([]);
   const [pres, setPres] = useState([]);
+  const [heat, setHeat] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [layout, setLayout] = useState(() => localStorage.getItem('radar-leads-layout') === 'grid' ? 'grid' : 'list');
   const [minScore, setMinScore] = useState(0);
   const [sort, setSort] = useState({ key: 'score', dir: -1 });
   const [sel, setSel] = useState([]);
   const [page, setPage] = useState(0);
 
-  const score = (l) => l.analysis?.opportunity ?? -1;
+  const score = (l) => opportunity(l) ?? -1;
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
     let r = leads.filter((l) => (!t || `${l.name} ${l.contact} ${l.neighborhood} ${l.category} ${l.phone}`.toLowerCase().includes(t))
       && (!stages.length || stages.includes(l.stage))
       && (!cats.length || cats.includes(l.category))
-      && pres.every((p) => PRESENCE.find((x) => x.id === p).test(l))
+      && leadMatches(l, { temperature: heat, cities, presence: pres })
       && (minScore === 0 || score(l) >= minScore));
     const get = { name: (l) => l.name, score, rating: (l) => l.rating, reviews: (l) => l.reviews, created: (l) => l.createdAt, stage: (l) => STAGES.findIndex((s) => s.id === l.stage) };
     r = [...r].sort((a, b) => { const x = get[sort.key](a), y = get[sort.key](b); return (x > y ? 1 : x < y ? -1 : 0) * sort.dir; });
     return r;
-  }, [leads, q, stages, cats, pres, minScore, sort]);
+  }, [leads, q, stages, cats, pres, heat, cities, minScore, sort]);
 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const view = rows.slice(page * PAGE, page * PAGE + PAGE);
   const allSel = view.length > 0 && view.every((l) => sel.includes(l.id));
   const someSel = view.some((l) => sel.includes(l.id));
-  const activeFilters = stages.length + cats.length + pres.length + (minScore ? 1 : 0);
+  const activeFilters = stages.length + cats.length + pres.length + heat.length + cities.length + (minScore ? 1 : 0);
 
   const head = (key, label) => (
     <th><button type="button" onClick={() => setSort((s) => ({ key, dir: s.key === key ? -s.dir : -1 }))}>{label}{sort.key === key && (sort.dir < 0 ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}</button></th>
   );
-  const clear = () => { setStages([]); setCats([]); setPres([]); setMinScore(0); setQ(''); };
+  const clear = () => { setStages([]); setCats([]); setPres([]); setHeat([]); setCities([]); setMinScore(0); setQ(''); };
+  const changeLayout = (value) => { setLayout(value); localStorage.setItem('radar-leads-layout', value); };
   const del = (ids) => {
     const undo = actions.deleteLeads(ids);
     setSel([]);
@@ -100,7 +109,9 @@ export default function Leads() {
         <div className="filters-row">
           <MultiFilter label="Etapa" icon={<Filter size={13} />} value={stages} onChange={(v) => { setStages(v); setPage(0); }} options={STAGES.map((s) => ({ id: s.id, label: s.name, dot: s.color, count: leads.filter((l) => l.stage === s.id).length }))} />
           <MultiFilter label="Segmento" icon={<Tag size={13} />} value={cats} onChange={(v) => { setCats(v); setPage(0); }} options={Object.keys(CATEGORIES).map((c) => ({ id: c, label: c, count: leads.filter((l) => l.category === c).length }))} />
-          <MultiFilter label="Presença digital" icon={<Globe size={13} />} value={pres} onChange={(v) => { setPres(v); setPage(0); }} options={PRESENCE.map((p) => ({ id: p.id, label: p.label, count: leads.filter(p.test).length }))} />
+          <MultiFilter label="Cidade" icon={<MapPin size={13} />} value={cities} onChange={(v) => { setCities(v); setPage(0); }} options={[...new Set(leads.map((l) => l.city).filter(Boolean))].sort().map((city) => ({ id: city, label: city, count: leads.filter((l) => l.city === city).length }))} />
+          <MultiFilter label="Temperatura" icon={<Filter size={13} />} value={heat} onChange={(v) => { setHeat(v); setPage(0); }} options={HEAT.map((h) => ({ ...h, count: leads.filter((l) => temperature(l).kind === h.id).length }))} />
+          <MultiFilter label="Presença e qualidade" icon={<Globe size={13} />} value={pres} onChange={(v) => { setPres(v); setPage(0); }} options={PRESENCE.map((p) => ({ id: p.id, label: p.label, count: leads.filter((l) => leadMatches(l, { presence: [p.id] })).length }))} />
           <Popover trigger={(t) => <button type="button" className={`chip ${minScore ? 'on' : ''}`} onClick={t}><SlidersHorizontal size={13} />Oportunidade{minScore ? ` ≥ ${minScore}` : ''}<ChevronDown size={13} /></button>}>
             {() => (
               <div className="range">
@@ -111,6 +122,7 @@ export default function Leads() {
             )}
           </Popover>
           {activeFilters > 0 && <button type="button" className="link" onClick={clear}><X size={13} />Limpar filtros</button>}
+          <div className="lead-layout" aria-label="Visualização dos leads"><button type="button" className={layout === 'list' ? 'on' : ''} aria-pressed={layout === 'list'} onClick={() => changeLayout('list')}><List size={15} />Lista</button><button type="button" className={layout === 'grid' ? 'on' : ''} aria-pressed={layout === 'grid'} onClick={() => changeLayout('grid')}><LayoutGrid size={15} />Grade</button></div>
         </div>
       </div>
 
@@ -119,7 +131,13 @@ export default function Leads() {
           <Empty icon={<Users size={22} />} title="Nenhum lead com esses filtros" action={<button type="button" className="btn btn-ghost btn-sm" onClick={clear}>Limpar filtros</button>}>Tente tirar algum filtro ou buscar por outro termo.</Empty>
         ) : (
           <>
-            <div className="table-wrap">
+            {layout === 'grid' ? <div className="lead-grid">{view.map((l) => { const temp = temperature(l), on = sel.includes(l.id), site = webUrl(/^https?:\/\//i.test(l.website || '') ? l.website : `https://${l.website || ''}`), ig = webUrl(/^@[a-z0-9._]{1,30}$/i.test(l.instagram || '') ? `https://www.instagram.com/${l.instagram.slice(1)}/` : l.instagram), phone = String(l.phone || '').replace(/\D/g, ''); return <article className="lead-card" key={l.id}>
+              <div className="lead-card-top"><span className={`lead-heat ${temp.kind}`}>{temp.label}</span><button type="button" className={`cbx ${on ? 'on' : ''}`} aria-label={`Selecionar ${l.name}`} onClick={() => setSel(on ? sel.filter((x) => x !== l.id) : [...sel, l.id])}>{on && <Check size={12} />}</button></div>
+              <div className="lead-card-identity"><Avatar name={l.name} size="lg" /><div><h3 title={l.name}>{l.name}</h3><p>{l.category || 'Segmento não confirmado'}</p><small><MapPin size={12} />{[l.neighborhood, l.city].filter(Boolean).join(', ') || 'Localização não confirmada'}</small></div></div>
+              <div className="lead-card-facts"><span>{Number.isFinite(+l.rating) && l.rating ? `★ ${Number(l.rating).toFixed(1).replace('.', ',')} · ${l.reviews ?? '?'} avaliações` : 'Reputação não verificada'}</span><span>Oportunidade <b>{opportunity(l) ?? '—'}</b></span></div>
+              <p className="faint">{l.intelligence?.score?.provisional ? 'Classificação provisória · dados insuficientes' : l.intelligence?.conflicts?.length ? 'Há dados conflitantes para revisar' : 'Confira as fontes antes de abordar.'}</p>
+              <div className="lead-card-actions"><button type="button" className="btn btn-primary btn-sm" onClick={() => app.openLead(l.id)}>Investigar</button>{l.whatsapp && phone && <a className="btn btn-ghost btn-sm" href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp de ${l.name}`}><MessageCircle size={14} /></a>}{site && <a className="btn btn-ghost btn-sm" href={site} target="_blank" rel="noopener noreferrer" aria-label={`Site de ${l.name}`}><Globe size={14} /></a>}{ig && <a className="btn btn-ghost btn-sm" href={ig} target="_blank" rel="noopener noreferrer" aria-label={`Instagram de ${l.name}`}><Instagram size={14} /></a>}</div>
+            </article>; })}</div> : <div className="table-wrap">
               <table className="tbl">
                 <thead>
                   <tr>
@@ -141,11 +159,11 @@ export default function Leads() {
                       <motion.tr key={l.id} className={on ? 'sel' : ''} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.015 }} onClick={() => app.openLead(l.id)}>
                         <td onClick={(e) => e.stopPropagation()}><button type="button" className={`cbx ${on ? 'on' : ''}`} aria-label={`Selecionar ${l.name}`} onClick={() => setSel(on ? sel.filter((x) => x !== l.id) : [...sel, l.id])}>{on && <Check size={12} strokeWidth={3} />}</button></td>
                         <td>
-                          <div className="name-cell"><Avatar name={l.name} /><div style={{ minWidth: 0 }}><b>{l.name}</b><small>{l.category} · {l.contact.split(',')[0]}</small></div>
-                            {l.tags.map((t) => <span key={t} className="tag">{t}</span>)}
+                          <div className="name-cell"><Avatar name={l.name} /><div style={{ minWidth: 0 }}><b title={l.name}>{l.name}</b><small>{[l.category, l.contact?.split(',')[0]].filter(Boolean).join(' · ')}</small></div>
+                            {(l.tags || []).map((t) => <span key={t} className="tag">{t}</span>)}
                           </div>
                         </td>
-                        <td>{l.analysis ? <ScoreRing value={l.analysis.opportunity} size={34} /> : <span className="pill">Sem análise</span>}</td>
+                        <td>{opportunity(l) != null ? <ScoreRing value={opportunity(l)} size={34} /> : <span className="pill">Não classificado</span>}</td>
                         <td>{l.blocked ? <span className="pill bad">Não contatar</span> : <StageChip stage={l.stage} />}</td>
                         <td>
                           <div className="presence">
@@ -168,7 +186,7 @@ export default function Leads() {
                   })}
                 </tbody>
               </table>
-            </div>
+            </div>}
             <div className="pager">
               <span className="tnum">{page * PAGE + 1}–{Math.min(rows.length, page * PAGE + PAGE)} de {rows.length}</span>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

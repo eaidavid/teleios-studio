@@ -7,13 +7,16 @@ import {
 import { actions, useStore } from '../data/store';
 import { AskClaude } from '../components/ClaudeQueue';
 import BriefButton from '../components/BriefButton';
+import IntelligenceLead from '../components/IntelligenceLead';
+import BusinessLead from '../components/BusinessLead';
 import { STAGES } from '../data/seed';
 import { useApp } from '../App';
 import { Avatar, Drawer, Empty, ScoreRing, StageChip, ago, ease, money, toast } from '../components/ui';
 
 const TABS = [
   { id: 'geral', label: 'Visão geral', icon: User },
-  { id: 'ia', label: 'Análise da IA', icon: Sparkles },
+  { id: 'inteligencia', label: 'Inteligência', icon: ScanSearch },
+  { id: 'negocio', label: 'Negócio', icon: Target },
   { id: 'conversa', label: 'Conversa', icon: MessagesSquare },
   { id: 'historico', label: 'Histórico', icon: Clock },
   { id: 'notas', label: 'Notas', icon: NotebookPen },
@@ -53,7 +56,7 @@ function Analysis({ lead }) {
           <span className="label">Oportunidade para a agência</span>
           <p style={{ color: 'var(--text)', fontSize: 14.5 }}>{a.summary}</p>
           <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-            <span className="pill ok"><BadgeDollarSign />{money(a.ticket.oneOff)} {a.ticket.monthly ? `+ ${money(a.ticket.monthly)}/mês` : ''}</span>
+            {a.services.length > 0 && <span className="pill ok"><BadgeDollarSign />{money(a.ticket.oneOff)} {a.ticket.monthly ? `+ ${money(a.ticket.monthly)}/mês` : ''}</span>}
             <span className="pill cool">Força do negócio {a.strength}</span>
             <button type="button" className="link" onClick={run}><RefreshCw size={12} />Refazer análise</button>
             <AskClaude kind="analise" leads={[lead.id]} label="Claude analisar" className="link" />
@@ -64,9 +67,9 @@ function Analysis({ lead }) {
       <div className="parts">
         {PART.map(({ k, label, icon: Icon }, i) => (
           <div className="part" key={k}>
-            <div className="part-top"><span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Icon size={14} />{label}</span><strong className="tnum">{a.parts[k]}</strong></div>
+            <div className="part-top"><span style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Icon size={14} />{label}</span><strong className="tnum">{a.parts[k] ?? '—'}</strong></div>
             <div className="bar"><motion.i style={{ background: a.parts[k] >= 70 ? 'var(--hot)' : a.parts[k] >= 45 ? 'var(--warn)' : 'var(--green)' }} initial={{ width: 0 }} animate={{ width: `${a.parts[k]}%` }} transition={{ delay: i * 0.08, duration: 0.8, ease }} /></div>
-            <small className="faint" style={{ fontSize: 11 }}>{a.parts[k] >= 70 ? 'Grande oportunidade' : a.parts[k] >= 45 ? 'Pode melhorar' : 'Está ok'}</small>
+            <small className="faint" style={{ fontSize: 11 }}>{a.parts[k] == null ? 'Não verificado' : a.parts[k] >= 70 ? 'Ponto para investigar' : a.parts[k] >= 45 ? 'Revisar evidências' : 'Sem falha identificada'}</small>
           </div>
         ))}
       </div>
@@ -205,21 +208,22 @@ export default function LeadDrawer({ id, onClose }) {
                       <div><dt><Phone size={12} />Telefone</dt><dd>{lead.phone} {lead.whatsapp ? <span className="pill ok" style={{ marginLeft: 6 }}><MessageCircle />WhatsApp</span> : <span className="pill bad" style={{ marginLeft: 6 }}>Sem WhatsApp</span>}</dd></div>
                       <div><dt><MapPin size={12} />Endereço</dt><dd>{lead.address} · {lead.neighborhood}, {lead.city}</dd></div>
                       <div><dt><CalendarClock size={12} />Horário</dt><dd>{lead.hours}</dd></div>
-                      <div><dt><Globe size={12} />Site</dt><dd>{lead.website ? <a href={`https://${lead.website}`} target="_blank" rel="noreferrer">{lead.website} <ExternalLink size={11} /></a> : <span className="faint">Não tem</span>}{lead.site && <div className="faint" style={{ fontSize: 12 }}>Velocidade {lead.site.speed}/100 · {lead.site.mobile ? 'ok no celular' : 'ruim no celular'}</div>}</dd></div>
-                      <div><dt><Instagram size={12} />Instagram</dt><dd>{lead.instagram || <span className="faint">Não tem</span>}{lead.social && <div className="faint" style={{ fontSize: 12 }}>{lead.social.followers.toLocaleString('pt-BR')} seguidores · último post há {lead.social.lastPostDays} dias</div>}</dd></div>
-                      <div><dt><Star size={12} />Google</dt><dd>★ {String(lead.rating).replace('.', ',')} · {lead.reviews} avaliações<div className="faint" style={{ fontSize: 12 }}>{lead.unanswered}% sem resposta · {lead.photos} fotos</div></dd></div>
-                      <div><dt><Mail size={12} />E-mail</dt><dd>{lead.email || <span className="faint">Não encontrado</span>}</dd></div>
-                      <div><dt><Megaphone size={12} />Anúncios</dt><dd>{lead.ads ? 'Anuncia no Google/Meta' : 'Não anuncia'}</dd></div>
+                      <div><dt><Globe size={12} />Site</dt><dd>{lead.website ? <a href={/^https?:\/\//i.test(lead.website) ? lead.website : `https://${lead.website}`} target="_blank" rel="noreferrer">{lead.website} <ExternalLink size={11} /></a> : <span className="faint">{lead.intelligence?.fields?.website?.status === 'not_found' ? 'Não localizado na coleta' : 'Não verificado'}</span>}</dd></div>
+                      <div><dt><Instagram size={12} />Instagram</dt><dd>{lead.instagram || <span className="faint">{lead.intelligence?.fields?.instagram?.status === 'not_found' ? 'Não localizado na coleta' : 'Não verificado'}</span>}{lead.social && Number.isFinite(lead.social.lastPostDays) && <div className="faint" style={{ fontSize: 12 }}>Última publicação observada há {lead.social.lastPostDays} dias</div>}</dd></div>
+                      <div><dt><Star size={12} />Google</dt><dd>{Number.isFinite(+lead.rating) && +lead.rating > 0 ? `★ ${Number(lead.rating).toFixed(1).replace('.', ',')} · ${lead.reviews ?? '?'} avaliações` : <span className="faint">Não verificado</span>}{Number.isFinite(+lead.unanswered) && lead.unanswered != null && <div className="faint" style={{ fontSize: 12 }}>{lead.unanswered}% sem resposta observada</div>}</dd></div>
+                      <div><dt><Mail size={12} />E-mail</dt><dd>{lead.email || <span className="faint">Não verificado</span>}</dd></div>
+                      <div><dt><Megaphone size={12} />Anúncios</dt><dd>{lead.ads ? 'Indício registrado; confirmar na plataforma' : 'Não verificado'}</dd></div>
                       <div><dt><Zap size={12} />Próximo passo</dt><dd>{lead.next}</dd></div>
                     </dl>
                     {lead.analysis && (
-                      <button type="button" className="ai-sug" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={() => setTab('ia')}>
-                        <Sparkles size={15} /><span><b>Resumo da IA:</b> {lead.analysis.summary} <span className="link">Ver análise completa</span></span>
+                      <button type="button" className="ai-sug" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={() => setTab('inteligencia')}>
+                        <Sparkles size={15} /><span><b>Análise registrada:</b> {lead.analysis.summary} <span className="link">Ver na inteligência</span></span>
                       </button>
                     )}
                   </>
                 )}
-                {tab === 'ia' && <Analysis lead={lead} />}
+                {tab === 'inteligencia' && <><IntelligenceLead key={lead.id} lead={lead} /><details className="intel-section"><summary>Análise estratégica complementar</summary><Analysis lead={lead} /></details></>}
+                {tab === 'negocio' && <BusinessLead lead={lead} intelligence={lead.intelligence} onInvestigate={() => setTab('inteligencia')} />}
                 {tab === 'conversa' && (conv ? (
                   <div style={{ display: 'grid', gap: 10 }}>
                     {conv.map((m, i) => (m.sys

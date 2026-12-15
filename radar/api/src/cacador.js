@@ -8,6 +8,8 @@ import { q, leadRow, kvGet } from './db.js';
 import { CATEGORIES } from '../../web/src/data/seed.js';
 import { analyze } from '../../web/src/data/analysis.js';
 import { igFromRow, igFromText, completeInstagram } from './instagram.js';
+import { auditWebsite } from './intelligence/audit.js';
+import { buildIntelligence, evidence, validEmail } from '../../web/src/data/intelligence.js';
 
 const SCRAPER = () => process.env.SCRAPER_URL || 'http://google-maps-scraper:8080';
 const UA = 'TeleiosRadar/1.0 (+https://agenciateleios.com.br)';
@@ -49,7 +51,7 @@ function parseCsv(text) {
 
 const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 const host = (url) => { try { return new URL(url.startsWith('http') ? url : `https://${url}`).hostname.replace(/^www\./, ''); } catch { return ''; } };
-const firstEmail = (v) => (Array.isArray(v) ? v[0] : String(v || '').split(/[,;\s]+/)[0]) || '';
+const firstEmail = (v) => (Array.isArray(v) ? v : String(v || '').split(/[,;\s]+/)).find(validEmail) || '';
 
 /* Nome limpo: o Google costuma colar descrição no nome ("Loja X - Móveis planejados em Y e região") */
 export function cleanName(raw = '') {
@@ -266,78 +268,18 @@ async function osmSearch(category, city) {
 }
 
 /* ---------- leitura do site: Instagram, e-mail, celular, cores ---------- */
-const HEX = /#([0-9a-f]{6})\b/gi;
-function brandColors(html) {
-  const meta = html.match(/<meta[^>]+name=["']theme-color["'][^>]+content=["'](#[0-9a-f]{6})/i)?.[1];
-  const counts = {};
-  for (const m of html.matchAll(HEX)) {
-    const h = `#${m[1].toLowerCase()}`;
-    const r = parseInt(h.slice(1, 3), 16), g = parseInt(h.slice(3, 5), 16), b = parseInt(h.slice(5, 7), 16);
-    const max = Math.max(r, g, b), min = Math.min(r, g, b);
-    if (max > 235 && min > 225) continue; // quase branco
-    if (max < 30) continue; // quase preto
-    if (max - min < 18) continue; // cinza
-    counts[h] = (counts[h] || 0) + 1;
-  }
-  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([h]) => h);
-  return [...new Set([meta, ...top].filter(Boolean))].slice(0, 3);
-}
-
-async function fetchSite(data) {
-  const h = data.website;
-  const tries = [...new Set([data.websiteUrl, `https://${h}`, `https://www.${h.replace(/^www\./, '')}`, `http://${h}`].filter(Boolean))];
-  for (const url of tries) {
-    try {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 15e3);
-      const res = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'accept-language': 'pt-BR,pt;q=0.9' }, redirect: 'follow', signal: ctrl.signal });
-      clearTimeout(t);
-      if (res.ok) return res;
-    } catch { /* tenta a próxima forma do endereço */ }
-  }
-  return null;
-}
-
 export async function enrich(data) {
-  const out = await readSite(data);
-  return completeInstagram(out);
+  const audit = await auditWebsite(data);
+  const out = await completeInstagram({ ...data, email: (validEmail(data.email) ? data.email : '') || audit.fields?.email?.value || '',
+    instagram: data.instagram || (audit.fields?.instagram?.value ? `@${new URL(audit.fields.instagram.value).pathname.split('/').filter(Boolean)[0]}` : ''),
+    instagramFonte: data.instagramFonte || (audit.fields?.instagram ? 'site' : ''),
+    site: audit.status === 'done' ? { mobile: audit.checks.viewport?.passed, speed: null, responseMs: audit.responseMs, booking: audit.checks.contact?.passed, https: audit.url.startsWith('https:') } : { status: 'inconclusive' },
+  });
+  out.intelligence = buildIntelligence(out, { ...(data.intelligence || {}), audit, fields: { ...(data.intelligence?.fields || {}), ...(audit.fields || {}) } });
+  if (out.instagram && !out.intelligence.fields.instagram) out.intelligence.fields.instagram = evidence(`https://www.instagram.com/${out.instagram.replace(/^@/, '')}/`, { status: out.instagramFonte === 'busca' ? 'inferred' : 'inconclusive', source: out.instagramFonte || 'legacy', confidence: .4, sourceUrl: out.mapsUrl || '' });
+  return out;
 }
 
-async function readSite(data) {
-  if (!data.website) return data;
-  const started = Date.now();
-  try {
-    const res = await fetchSite(data);
-    if (!res) throw new Error('offline');
-    const html = (await res.text()).slice(0, 600_000);
-    const ms = Date.now() - started;
-    const ig = igFromText(html);
-    const mail = html.match(/mailto:([^"'?>\s]+)/i)?.[1] || html.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i)?.[0];
-    const colors = brandColors(html);
-    const abs = (u) => { try { return new URL(u.replace(/&amp;/g, '&'), res.url).href; } catch { return null; } };
-    const og = [...html.matchAll(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)/gi)].map((m) => abs(m[1]));
-    const imgs = [...html.matchAll(/<img[^>]+(?:data-src|src)=["']([^"']+\.(?:jpe?g|webp|png)(?:\?[^"']*)?)["']/gi)].map((m) => abs(m[1]))
-      .filter((u) => u && !/logo|icon|sprite|avatar|whats|favicon|banner-?pix|payment|selo|badge/i.test(u));
-    const sitePhotos = [...new Set([...og, ...imgs].filter(Boolean))].slice(0, 10);
-    const logo = abs(html.match(/<img[^>]+(?:src)=["']([^"']*logo[^"']*)["']/i)?.[1] || '') || null;
-    return {
-      ...data,
-      instagram: data.instagram || (ig ? `@${ig}` : ''),
-      instagramFonte: data.instagram ? data.instagramFonte : (ig ? 'site' : ''),
-      email: data.email || (mail && !/\.(png|jpe?g|webp|svg)$/i.test(mail) ? mail : ''),
-      site: {
-        mobile: /<meta[^>]+name=["']viewport/i.test(html),
-        speed: Math.max(10, Math.min(98, Math.round(100 - ms / 80))),
-        booking: /wa\.me|api\.whatsapp|agend|booking|calendly/i.test(html),
-        https: res.url.startsWith('https://'),
-      },
-      brand: colors.length ? { source: 'site', colors, logo } : (logo ? { ...(data.brand || {}), logo } : data.brand),
-      sitePhotos,
-    };
-  } catch {
-    return { ...data, site: { mobile: false, speed: 10, booking: false, https: false, offline: true } };
-  }
-}
 
 /* ---------- execução de uma campanha ---------- */
 const running = new Map(); // campaignId -> status
@@ -347,6 +289,7 @@ export function huntStatus(id) { return running.get(Number(id)) || null; }
 const saveHunt = (id, patch) => q("update campaigns set data = data || $2 where id = $1", [id, patch]);
 
 export async function hunt(campaign, { engine = 'google', log = () => {}, resumeJob = null, startedAt = null } = {}) {
+  if (!resumeJob && (await q("select 1 from radar_jobs where kind='scan' and state in ('queued','running') limit 1")).rows.length) throw new Error('Uma varredura Radar 2.0 está em andamento. Pause ou conclua antes de iniciar outra busca.');
   const id = Number(campaign.id);
   if (running.get(id)?.state === 'running') throw new Error('Essa campanha já está buscando.');
   if ([...running.values()].some((r) => r.state === 'running')) throw new Error('Outra busca está rodando. Uma por vez, para manter o ritmo seguro.');

@@ -2,6 +2,7 @@
 // com colunas de índice para o que precisa de filtro. Assim o formato do painel
 // pode evoluir sem migração a cada mudança.
 import pg from 'pg';
+import { readFile } from 'node:fs/promises';
 
 export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
 export const q = (text, params) => pool.query(text, params);
@@ -98,6 +99,21 @@ create table if not exists activity (
 
 export async function migrate() {
   await q(SCHEMA);
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    await client.query('select pg_advisory_xact_lock(728190)');
+    await client.query('create table if not exists schema_migrations(version text primary key, applied_at timestamptz not null default now())');
+    const version = '002-intelligence';
+    const applied = await client.query('select 1 from schema_migrations where version=$1', [version]);
+    if (!applied.rows.length) {
+      if (process.env.NODE_ENV === 'production' && process.env.RADAR2_BACKUP_CONFIRMED !== '1') throw Error('Radar 2.0: faça backup e confirme RADAR2_BACKUP_CONFIRMED=1 antes da primeira migration.');
+      await client.query(await readFile(new URL('./migrations/002-intelligence.sql', import.meta.url), 'utf8'));
+      await client.query('insert into schema_migrations(version) values($1)', [version]);
+    }
+    await client.query('commit');
+  } catch (error) { await client.query('rollback'); throw error; }
+  finally { client.release(); }
 }
 
 /* Converte uma linha em objeto do painel */
