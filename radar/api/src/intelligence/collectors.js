@@ -1,4 +1,5 @@
 import { safeFetch } from './network.js';
+import { request } from 'node:http';
 import { fold, webUrl, urlKind, validEmail, evidence, socialProfile, phoneKey } from '../../../web/src/data/intelligence.js';
 
 export const PROVIDERS = ['google', 'kit', 'osm'];
@@ -36,12 +37,33 @@ export function normalizeRow(row, provider, campaign, zone) {
   return { placeKey, data };
 }
 function baseUrl(provider) { return provider === 'kit' ? process.env.MAPS_KIT_URL : process.env.SCRAPER_URL || 'http://google-maps-scraper:8080'; }
+function kitRequest(url, { method, headers, body, signal }) {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { method, headers, timeout: 15000, signal }, (res) => {
+      const chunks = []; let size = 0;
+      res.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > 8000000) { req.destroy(Error('Resultado do coletor excede 8 MB. Reduza a profundidade.')); return; }
+        chunks.push(chunk);
+      });
+      res.on('end', () => {
+        if (res.statusCode < 200 || res.statusCode >= 300) return reject(Object.assign(Error(`kit: HTTP ${res.statusCode}`), { status: res.statusCode }));
+        resolve({ text: Buffer.concat(chunks).toString('utf8'), type: res.headers['content-type'] || '' });
+      });
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(Error('Kit: tempo de resposta excedido.')));
+    req.on('error', reject);
+    req.end(body ? JSON.stringify(body) : undefined);
+  });
+}
 async function internal(provider, path, { method = 'GET', body, signal } = {}) {
   const base = baseUrl(provider); if (!base) throw Error('Coletor não configurado.');
   const url = new URL(path, `${base.replace(/\/$/, '')}/`);
   const headers = { 'content-type': 'application/json' };
   // O Kit limita o Host à interface local; o serviço permanece numa rede Docker privada.
   if (provider === 'kit') { headers.host = 'localhost:8080'; if (process.env.MAPS_KIT_API_KEY) headers['x-api-key'] = process.env.MAPS_KIT_API_KEY; }
+  if (provider === 'kit') return kitRequest(url, { method, headers, body, signal });
   const res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000) });
   if (!res.ok) throw Object.assign(Error(`${provider}: HTTP ${res.status}`), { status: res.status });
   const chunks = []; let size = 0;
