@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { q, kvGet, kvSet } from '../db.js';
 import { renderDiagnosis, diagnosisEventsScript, visitId, eventToken, verifyEvent } from './diagnosis.js';
 import { createScan, listCollectors, getJob, listJobs, controlJob, queueLead, getRadarLead, getDiagnosis, listDiagnoses, updateDiagnosis, interactionSummary, leadHistory, territory, scoreConfigSchema, setMonitoring } from './service.js';
+import { ibgeMunicipalities } from './geo.js';
 
 const idSchema = z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const querySchema = z.object({ leadId: idSchema.optional(), campaignId: idSchema.optional(), before: idSchema.optional(), limit: z.coerce.number().int().min(1).max(100).default(30) });
@@ -27,6 +28,12 @@ export function registerIntelligenceRoutes(app) {
     if (!String(req.headers['content-type'] || '').startsWith('application/json')) return reply.code(415).send({ error: 'Envie JSON.' });
   });
   app.get('/api/intelligence/collectors', wrap(() => listCollectors()));
+  app.get('/api/intelligence/municipalities', wrap(async (req) => {
+    const uf = z.enum(['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO']).parse(String(req.query?.uf || '').toUpperCase());
+    const key = `ibge-municipalities:${uf}`, cached = await kvGet(key, null);
+    if (cached?.at > Date.now() - 30 * 86400000) return cached.value;
+    const value = await ibgeMunicipalities(uf); await kvSet(key, { at: Date.now(), value }); return value;
+  }));
   app.get('/api/intelligence/jobs', wrap((req) => listJobs(querySchema.parse(req.query))));
   app.get('/api/intelligence/jobs/:id', wrap((req) => getJob(id(req))));
   app.post('/api/intelligence/scans', wrap((req) => createScan(req.body, req.headers['idempotency-key'] ? z.string().max(100).regex(/^[a-zA-Z0-9_-]+$/).parse(req.headers['idempotency-key']) : undefined)));

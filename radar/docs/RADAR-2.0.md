@@ -1,6 +1,17 @@
 # Radar 2.0 — implementação e operação
 
-Data: 14/12/2026. Branch: `radar-2.0`, baseada em `f3b21aa`. Somente `radar/` foi alterado. A pasta de trabalho anterior de abordagens foi preservada separadamente.
+Atualizado em 15/12/2026. Branch: `radar-2.0`, baseada em `f3b21aa`. Somente `radar/` foi alterado. A pasta de trabalho anterior de abordagens foi preservada separadamente.
+
+## Atualização operacional desta rodada
+
+- A ficha reúne inteligência programática e análise complementar em uma aba. A aba Negócio separa necessidade verificada, oferta de entrada, primeiro contato e próxima ação. As sugestões antigas permanecem acessíveis; preço e orçamento não são presumidos.
+- A auditoria de website ganhou resumo visual por segurança, SEO básico, contato, configuração mobile e atributo alt. As evidências e as limitações continuam expansíveis. Não atribuir nota Lighthouse ou qualidade mobile por meta viewport.
+- Leads têm lista e grade, preferência de visualização no navegador, filtros combináveis de cidade, temperatura, presença e conflitos. "Não localizado" exige evidência de coleta, enquanto campo vazio é desconhecido. Temperatura é oportunidade, separada de resposta/interesse. Foto não é inventada: o cartão usa avatar de texto.
+- Uma campanha existente aceita até cinco nomes de cidades na varredura e cria uma tarefa territorial por cidade. Há seleção de estado e municípios da API de Localidades do IBGE com código oficial e cache de 30 dias; entrada manual continua disponível quando a fonte falha. A geocodificação valida cada cidade durante a execução. Erro após alguma tarefa deixa o número enfileirado explícito. A API externa ainda precisa de teste real na VPS.
+- Mapa ganhou camada de concentração de leads com coordenadas reais, rotulada como amostra observada. Não é estimativa de mercado nem densidade populacional.
+- Testes novos cobrem ausência de campo versus ausência verificada, score provisório e contrato de municípios IBGE com resposta controlada. Build Vite e testes unitários passaram. A mudança visual ainda precisa de revisão real em 360/768/1440 px.
+
+**Ainda pendentes deste novo planejamento:** formulário de campanha em quatro etapas; seleção de bairros sob demanda por cidade; filtros salvos e colunas configuráveis; coleta adaptativa entre motores e validação real de IBGE/OSM/Kit; auditoria profunda com Chromium/Lighthouse; descoberta social aprofundada; diagnóstico editorial com variantes por segmento e imagens reais; campanha de comunicação com autorização/descadastro/API oficial; benchmark e revisão visual em produção. Não habilitar automação de WhatsApp sem consentimento e integração oficial.
 
 ## Estado real
 
@@ -92,7 +103,7 @@ HTTP externo aceita apenas HTTP(S), portas 80/443, DNS público sem resposta pri
 
 ## Validação executada
 
-- 16 testes unitários de qualidade, score, reviews, deduplicação, segurança, HTML e eventos.
+- 18 testes unitários de qualidade, municípios, filtros, score, reviews, deduplicação, segurança, HTML e eventos.
 - Integração com **Postgres 17 isolado**: migration repetida, idempotência, pausa/retomada/cancelamento, snapshots, versões, publicação/revogação, controle de acesso, MCP antigo/novo, deduplicação e assinatura de eventos, ausência de mensagens na outbox.
 - Integração da fila com provedor HTTP controlado: falha de um coletor não impede o outro; resultado entra progressivamente; estabelecimento fora do raio é rejeitado; término parcial fica explícito.
 - Build Vite aprovado e teste de regressão de Hoje aprovado.
@@ -112,7 +123,7 @@ Nenhum benchmark comparativo real ou medição de RAM/CPU da VPS foi produzido. 
 6. Validar health, logs, ferramentas MCP, campanha pequena real, retomada após reinício, geração de rascunho, publicação, acesso mobile, evento e revogação. Comparar com a linha de base antes de alegar melhoria.
 7. Se falhar, o script restaura somente a imagem anterior e grava o log. A migration é aditiva e compatível com o código anterior; não executar drop de tabelas nem restaurar dump sobre dados novos automaticamente.
 
-Bloqueios atuais de publicação: o conector GitHub devolve 403 para escrita; autenticação do `gh` está inválida e o Git local não conseguiu obter credenciais. A branch e os commits locais permitem retomar depois da reconexão, sem refazer o código. Não fazer push direto para main: a VPS acompanha main automaticamente.
+Publicação: a branch remota `radar-2.0` foi conferida no GitHub em `b0908e1`. As alterações desta rodada ainda precisam ser enviadas. O conector GitHub respondeu 403 para escrita e a autenticação do Git neste ambiente não foi concluída. Não fazer merge direto em main: a VPS acompanha main automaticamente. Antes disso, conferir backup, Docker, coletores reais e a interface no navegador.
 
 ## Aceitação ainda necessária para chamar de Radar 2.0 concluído
 

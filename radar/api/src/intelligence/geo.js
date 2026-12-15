@@ -1,6 +1,17 @@
 import { safeFetch } from './network.js';
 import { distanceKm } from '../../../web/src/data/intelligence.js';
 
+export async function ibgeMunicipalities(uf, { fetcher = safeFetch } = {}) {
+  if (!/^[A-Z]{2}$/.test(uf)) throw Error('UF inválida.');
+  const response = await fetcher(`https://servicodados.ibge.gov.br/api/v1/localidades/estados/${uf}/municipios`, { timeout: 12000, maxBytes: 2000000 });
+  if (response.status !== 200) throw Error(`Consulta ao IBGE indisponível (HTTP ${response.status}).`);
+  const items = JSON.parse(response.text);
+  if (!Array.isArray(items) || items.length < 1 || items.length > 2000) throw Error('Resposta de municípios inválida.');
+  return items.map((item) => ({ id: Number(item.id), name: String(item.nome || '').slice(0, 150), uf }))
+    .filter((item) => Number.isSafeInteger(item.id) && item.id > 0 && item.name.length > 1)
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
 export function gridZones({ lat, lng, radiusKm = 10, density = 3, maxQueries = 25 }) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 85 || Math.abs(lng) > 180) throw Error('Coordenadas inválidas.');
   if (!(radiusKm > 0 && radiusKm <= 100) || !Number.isInteger(density) || density < 1 || density > 9) throw Error('Raio ou densidade inválidos.');

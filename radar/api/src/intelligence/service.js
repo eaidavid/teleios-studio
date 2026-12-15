@@ -9,7 +9,7 @@ import { safeFetch } from './network.js';
 import { publicUrl } from './diagnosis.js';
 
 export const scanSchema = z.object({
-  city: z.string().trim().min(2).max(150), category: z.string().trim().min(2).max(100), neighborhood: z.string().trim().max(100).default(''),
+  city: z.string().trim().min(2).max(150), uf: z.string().regex(/^[A-Z]{2}$/).optional(), ibgeCode: z.number().int().positive().optional(), category: z.string().trim().min(2).max(100), neighborhood: z.string().trim().max(100).default(''),
   keywords: z.array(z.string().trim().min(2).max(150)).min(1).max(10), providers: z.array(z.enum(PROVIDERS)).min(1).max(3).default(['google']),
   lat: z.number().min(-85).max(85).optional(), lng: z.number().min(-180).max(180).optional(), radiusKm: z.number().min(.5).max(100).default(10),
   density: z.number().int().min(1).max(9).default(1), maxQueries: z.number().int().min(1).max(100).default(25), depth: z.number().int().min(1).max(15).default(5),
@@ -64,8 +64,8 @@ export async function controlJob(id, action) {
 }
 async function geoFor(config) {
   if (config.lat != null) return { lat: config.lat, lng: config.lng, radiusKm: config.radiusKm };
-  const key = `geo2:${fold(config.city)}`, cached = await kvGet(key, null); if (cached?.at > Date.now() - 30 * 86400000) return { ...cached.value, radiusKm: config.radiusKm };
-  const r = await safeFetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent(config.city + ', Brasil')}`, { timeout: 10000, maxBytes: 64000 });
+  const key = `geo2:${fold(config.city)}:${config.uf || ''}`, cached = await kvGet(key, null); if (cached?.at > Date.now() - 30 * 86400000) return { ...cached.value, radiusKm: config.radiusKm };
+  const r = await safeFetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=${encodeURIComponent([config.city, config.uf, 'Brasil'].filter(Boolean).join(', '))}`, { timeout: 10000, maxBytes: 64000 });
   if (r.status !== 200) throw Error(`Geocodificação: HTTP ${r.status}`); const hit = JSON.parse(r.text)[0]; if (!hit) throw Error('Cidade não localizada. Informe coordenadas para delimitar a pesquisa.');
   const value = { lat: Number(hit.lat), lng: Number(hit.lon) }; await kvSet(key, { at: Date.now(), value }); return { ...value, radiusKm: config.radiusKm };
 }

@@ -2,9 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evidence, mergeEvidence, sameEstablishment, calculateScore, analyzeReviews, comparePeers, publicDiagnosis, socialProfile, validEmail, urlKind, buildIntelligence } from '../../web/src/data/intelligence.js';
 import { analyze } from '../../web/src/data/analysis.js';
+import { leadMatches, opportunity, temperature } from '../../web/src/data/leadView.js';
+
+test('filtros não confundem campo ausente com ausência verificada nem interesse com oportunidade', () => {
+  const bare = { name: 'Empresa', website: '', instagram: '', stage: 'reply' };
+  assert.equal(leadMatches(bare, { presence: ['nosite'] }), false);
+  assert.equal(temperature(bare).kind, 'unknown');
+  const checked = { ...bare, intelligence: { fields: { website: { status: 'not_found' } }, score: { overall: 90, coverage: 22, provisional: true } } };
+  assert.equal(leadMatches(checked, { presence: ['nosite'] }), true);
+  assert.equal(opportunity(checked), null);
+  assert.equal(temperature(checked).kind, 'unknown');
+});
 import { publicIp, resolvePublic, robotsAllows } from '../src/intelligence/network.js';
 import { inspectHtml, auditWebsite } from '../src/intelligence/audit.js';
-import { gridZones } from '../src/intelligence/geo.js';
+import { gridZones, ibgeMunicipalities } from '../src/intelligence/geo.js';
+
+test('municípios usam código e nome da fonte oficial sem aceitar UF livre', async () => {
+  const data = await ibgeMunicipalities('GO', { fetcher: async (url) => {
+    assert.equal(url, 'https://servicodados.ibge.gov.br/api/v1/localidades/estados/GO/municipios');
+    return { status: 200, text: JSON.stringify([{ id: 5208707, nome: 'Goiânia' }, { id: 5201405, nome: 'Aparecida de Goiânia' }]) };
+  } });
+  assert.deepEqual(data.map(({ id, name }) => [id, name]), [[5201405, 'Aparecida de Goiânia'], [5208707, 'Goiânia']]);
+  await assert.rejects(() => ibgeMunicipalities('../GO'), /UF inválida/);
+});
 import { parseCsv, normalizeRow } from '../src/intelligence/collectors.js';
 import { escapeHtml, renderDiagnosis, eventToken, verifyEvent } from '../src/intelligence/diagnosis.js';
 
