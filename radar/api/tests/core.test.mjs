@@ -46,6 +46,13 @@ test('Kit recebe Host local e chave mesmo quando roda em outro nome Docker', asy
   }
 });
 import { escapeHtml, renderDiagnosis, eventToken, verifyEvent } from '../src/intelligence/diagnosis.js';
+test('diagnóstico fala de busca e divulgação ao dono sem expor jargão na prioridade', () => {
+  const html = renderDiagnosis({ name: 'Empresa', city: 'Goiânia', category: 'Serviços', at: Date.now(), fields: {}, audit: { checks: {} }, reviews: {}, competition: {}, recommendations: [{ id: 'description', title: 'Meta description', recommendation: 'Editar tag meta', evidence: 'Tag ausente' }] }, { preview: true });
+  assert.match(html, /Divulgação e canais/);
+  assert.match(html, /Explicar a oferta no resultado do Google/);
+  assert.match(html, /Campanhas pagas exigem dados de acesso/);
+  assert.doesNotMatch(html, /<h3>Meta description<\/h3>/);
+});
 
 test('campos ausentes não viram falhas ou uma mensagem acusatória', () => {
   const lead = { name: 'Empresa de teste', category: 'Outros' }, intel = buildIntelligence(lead);
