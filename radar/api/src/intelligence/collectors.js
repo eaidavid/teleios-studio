@@ -56,7 +56,7 @@ export async function collectorHealth(provider) {
 export async function startCollector(provider, config, zone, signal) {
   if (!PROVIDERS.includes(provider) || provider === 'osm') throw Error('Provedor não aceita trabalho remoto.');
   const keywords = config.keywords.map((word) => `${word} ${config.neighborhood || ''} em ${config.city}`.trim());
-  const body = { name: keywords[0], keywords, lang: 'pt', depth: config.depth, email: false, max_time: 300, zoom: config.density > 1 ? 15 : 13, lat: String(zone.lat), lon: String(zone.lng), radius: Math.round(zone.radiusKm * 1000), country: 'br', website: false, reviews: true };
+  const body = { name: keywords[0], keywords, lang: 'pt', depth: config.depth, email: false, socials: provider === 'kit', reviews_max: provider === 'kit' ? 3 : undefined, max_time: 300, zoom: config.density > 1 ? 15 : 13, lat: String(zone.lat), lon: String(zone.lng), radius: Math.round(zone.radiusKm * 1000), country: 'br' };
   const r = await internal(provider, '/api/v1/jobs', { method: 'POST', body, signal }); const j = JSON.parse(r.text);
   const id = j.id || j.job_id || j.ID; if (!/^[a-zA-Z0-9-]{1,100}$/.test(String(id))) throw Error('Coletor não retornou um identificador válido.'); return { id, api: 'jobs' };
 }
