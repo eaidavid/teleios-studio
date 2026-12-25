@@ -2,12 +2,13 @@
 // No chat do Claude (com o conector do Radar), diga: "faz os pedidos do Radar".
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Copy, LayoutTemplate, Radar, ScanSearch, Sparkles, X } from 'lucide-react';
+import { Check, Copy, Gift, LayoutTemplate, Radar, ScanSearch, Sparkles, X } from 'lucide-react';
 import { actions, useStore } from '../data/store';
 import { ago, ease, toast } from './ui';
 
 export const PHRASE = 'Faz os pedidos do Radar';
 const KIND = {
+  presente: { icon: Gift, label: 'Presente', color: '#B07A4A' },
   previa: { icon: LayoutTemplate, label: 'Site-prévia', color: 'var(--violet)' },
   analise: { icon: ScanSearch, label: 'Análise', color: 'var(--tech)' },
   busca: { icon: Radar, label: 'Busca', color: 'var(--green)' },
@@ -32,7 +33,8 @@ export default function ClaudeQueue({ compact }) {
   const reqs = useStore((s) => s.requests || []);
   const leads = useStore((s) => s.leads);
   const pending = reqs.filter((r) => r.status === 'pending');
-  const done = reqs.filter((r) => r.status !== 'pending').slice(0, compact ? 0 : 4);
+  const venceEm = (r) => Math.max(0, 7 - Math.floor((Date.now() - r.createdAt) / 864e5));
+  const done = reqs.filter((r) => ['done', 'failed'].includes(r.status)).slice(0, compact ? 0 : 4);
   const name = (r) => (r.kind === 'busca' ? r.payload?.texto : leads.find((l) => l.id === r.lead)?.name || `Lead ${r.lead}`);
   return (
     <section className="card cq" aria-labelledby="cq-h">
@@ -48,14 +50,14 @@ export default function ClaudeQueue({ compact }) {
           <ul className="cq-list">
             <AnimatePresence initial={false}>
               {[...pending, ...done].map((r) => {
-                const K = KIND[r.kind];
+                const K = KIND[r.kind] || KIND.analise;
                 return (
                   <motion.li key={r.id} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.3, ease }} className={r.status !== 'pending' ? 'is-done' : ''}>
                     <span className="cq-ic" style={{ background: K.color }}><K.icon size={13} /></span>
-                    <div className="grow"><b>{name(r)}</b><small>{K.label} · {r.status === 'pending' ? `pedido ${ago(r.createdAt)}` : r.status === 'failed' ? 'falhou' : 'feito'}</small></div>
+                    <div className="grow"><b>{name(r)}</b><small>{K.label} · {r.status === 'pending' ? `pedido ${ago(r.createdAt)}${venceEm(r) <= 3 ? `, vence em ${venceEm(r)} ${venceEm(r) === 1 ? 'dia' : 'dias'}` : ''}` : { failed: 'falhou', expired: 'venceu' }[r.status] || 'feito'}</small></div>
                     {r.status === 'pending'
                       ? <button type="button" className="btn-icon sm" aria-label="Cancelar pedido" onClick={() => actions.cancelRequest(r.id)}><X size={13} /></button>
-                      : r.result?.link ? <a className="link" href={r.result.link} target="_blank" rel="noreferrer">Abrir</a> : <Check size={14} color="var(--green)" />}
+                      : r.result?.link ? <a className="link" href={r.result.link} target="_blank" rel="noreferrer">Abrir</a> : r.status === 'done' ? <Check size={14} color="var(--green)" /> : null}
                   </motion.li>
                 );
               })}

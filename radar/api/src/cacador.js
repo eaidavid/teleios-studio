@@ -4,7 +4,8 @@
 //  - osm: OpenStreetMap (Overpass API), gratuito e sem limite de chave
 // O ritmo é conservador de propósito: um trabalho por vez, profundidade baixa e
 // nada de rodízio de proxy. Empresas repetidas são ignoradas pela chave do lugar.
-import { q, leadRow, kvGet } from './db.js';
+import { q, leadRow } from './db.js';
+import { botOn, getSettings } from './settings.js';
 import { CATEGORIES } from '../../web/src/data/seed.js';
 import { analyze } from '../../web/src/data/analysis.js';
 import { igFromRow, igFromText, completeInstagram } from './instagram.js';
@@ -54,19 +55,24 @@ const host = (url) => { try { return new URL(url.startsWith('http') ? url : `htt
 const firstEmail = (v) => (Array.isArray(v) ? v : String(v || '').split(/[,;\s]+/)).find(validEmail) || '';
 
 /* Nome limpo: o Google costuma colar descrição no nome ("Loja X - Móveis planejados em Y e região") */
+const GENERICO = /^(m[oó]veis|planejad[oa]s?|sob|medida|marcenaria|cozinhas?|ambientes|projetad[oa]s?|cl[ií]nica|academia|restaurante|pizzaria|barbearia|[oó]tica|imobili[aá]ria|advocacia|pet|shop|odontologia|em|de|e|para|com|a|o|na|no|goi[aâ]nia|an[aá]polis|aparecida|senador|canedo|regi[aã]o|loja|f[aá]brica)$/i;
+const soGenerico = (t) => t.split(' ').every((w) => GENERICO.test(w.replace(/[^\p{L}]/gu, '')) || !/\p{L}/u.test(w));
 export function cleanName(raw = '') {
-  let n = String(raw).trim().replace(/\s+/g, ' ');
-  n = n.split(/\s[-–|·•:]\s|\s\|\s/)[0];
-  n = n.replace(/\s+(em|no|na|de)\s+[A-ZÁÉÍÓÚÂÊÔÃÕ][\wÀ-ú]+(\s[A-ZÁÉÍÓÚÂÊÔÃÕ][\wÀ-ú]+)*\s+e\s+[Rr]egi[aã]o\.?$/, '');
+  const inteiro = String(raw).trim().replace(/\s+/g, ' ');
+  // "Móveis planejados - Loja X": a primeira parte é só descrição, o nome vem depois
+  const partes = inteiro.split(/\s[-–|·•:]\s|\s\|\s/).map((x) => x.trim()).filter(Boolean);
+  let n = partes.find((x) => !soGenerico(x)) || partes[0] || '';
+  const curto = n.replace(/\s+(em|no|na|de)\s+[A-ZÁÉÍÓÚÂÊÔÃÕ][\wÀ-ú]+(\s[A-ZÁÉÍÓÚÂÊÔÃÕ][\wÀ-ú]+)*\s+e\s+[Rr]egi[aã]o\.?$/, '').replace(/[\s,]+solu[cç](ão|ao|ões|oes) em\s.*$/i, '');
+  if (curto && !soGenerico(curto)) n = curto;
   const words = n.split(' ');
-  // corta quando a categoria começa a se repetir ("Reffinato solução em móveis Móveis planejados…")
+  // corta quando a categoria começa a se repetir ("X em móveis Móveis planejados…")
   for (let i = 2; i < words.length; i++) {
-    if (/^(móveis|moveis|planejados|clínica|clinica|academia|restaurante|pizzaria|barbearia|ótica|otica|imobiliária|advocacia|pet|odontologia)$/i.test(words[i]) && i >= 2 && words.slice(0, i).join(' ').length > 6) {
+    if (/^(móveis|moveis|planejados|clínica|clinica|academia|restaurante|pizzaria|barbearia|ótica|otica|imobiliária|advocacia|pet|odontologia)$/i.test(words[i]) && words.slice(0, i).join(' ').length > 6) {
       const head = words.slice(0, i).join(' ');
-      if (new RegExp(words[i], 'i').test(head)) return head.replace(/[,.;]$/, '');
+      if (new RegExp(words[i], 'i').test(head) && !soGenerico(head)) { n = head; break; }
     }
   }
-  return n.replace(/[,.;]$/, '').slice(0, 60);
+  return n.replace(/[,.;]$/, '').slice(0, 60).trim();
 }
 const asJson = (v) => { if (!v) return null; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch { return null; } };
 export function photosOf(r) {
@@ -99,10 +105,16 @@ export function formatHours(raw) {
 
 /* Fora do segmento (aparecem nas buscas, mas não são o público da campanha) */
 const EXCLUDE = {
-  'Móveis planejados': /colch|eletro|estofad|sof[aá]\b|tapete|cama box|loja de departamento|material de constru|madeireira|vidra[cç]aria|imobili/i,
+  'Móveis planejados': /colch|eletro|estofad|sof[aá]\b|tapete|cama box|loja de departamento|material de constru|madeireira|vidra[cç]aria|imobili|\beventos?\b|ch[aá]cara|buffet|sal[aã]o de festa|festas\b|casamento/i,
   'Clínica de estética': /farm[aá]cia|perfumaria|loja de cosm/i,
   Restaurante: /supermercado|distribuidora|atacad/i,
 };
+
+/* Motivo de estar fora do nicho, ou '' */
+export function foraDoNicho(d) {
+  const m = EXCLUDE[d.category]?.exec(`${d.googleCategory || ''} ${d.name || ''}`);
+  return m ? `Parece outro segmento: “${m[0].trim()}”` : '';
+}
 
 /* Linha do Google Maps -> lead */
 function fromGoogle(r, campaign) {
@@ -116,7 +128,8 @@ function fromGoogle(r, campaign) {
     placeKey: r.place_id || r.cid || r.data_id || `${r.title}|${r.address}`,
     excluded: EXCLUDE[category]?.test(`${r.category} ${r.title}`) || false,
     data: {
-      name: r.title || 'Sem nome',
+      name: cleanName(r.title || '') || 'Sem nome',
+      nomeOriginal: r.title || '',
       brandName: cleanName(r.title || ''),
       gallery,
       reviewSamples: reviewsOf(r),
@@ -325,7 +338,7 @@ export async function hunt(campaign, { engine = 'google', log = () => {}, resume
         st.raw = all.length;
       }
       st.found = items.length; st.total = items.length; st.phase = 'sites';
-      const ai = await kvGet('settings', {});
+      const { ai } = await getSettings(); const analisar = ai.analyzeOnFind !== false && (await botOn('analista'));
       for (const [i, it] of items.entries()) {
         st.read = i + 1;
         st.step = `lendo sites (${i + 1}/${items.length})`;
@@ -340,7 +353,7 @@ export async function hunt(campaign, { engine = 'google', log = () => {}, resume
           continue;
         }
         const data = await enrich(it.data);
-        if (ai?.ai?.analyzeOnFind !== false) data.analysis = analyze(data);
+        if (analisar) data.analysis = analyze(data);
         data.campaign = id;
         await q('insert into leads(stage, campaign_id, place_key, data) values ($1, $2, $3, $4) on conflict (place_key) do nothing', ['found', id, it.placeKey, data]);
         st.added++;

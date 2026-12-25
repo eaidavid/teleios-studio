@@ -1,12 +1,13 @@
 // Conexão real do WhatsApp comercial (modo servidor): QR ao vivo, status e desconectar.
 import React, { useEffect, useState } from 'react';
 import { Loader2, QrCode, ShieldCheck, Unplug } from 'lucide-react';
-import { waApi } from '../data/store';
-import { toast } from './ui';
+import { actions, useStore, waApi } from '../data/store';
+import { confirmar, toast } from './ui';
 
 export default function WhatsAppConnect() {
   const [st, setSt] = useState(null);
   const [busy, setBusy] = useState(false);
+  const pausado = useStore((s) => s.settings.whatsapp.pausado);
   const load = () => waApi('GET').then(setSt).catch((e) => toast(e.message));
   useEffect(() => { load(); }, []);
   useEffect(() => {
@@ -17,12 +18,13 @@ export default function WhatsAppConnect() {
 
   const connect = async () => { setBusy(true); try { setSt(await waApi('POST', 'connect')); } catch (e) { toast(e.message); } setBusy(false); };
   const logout = async () => {
-    if (!confirm('Desconectar o WhatsApp do Radar? O celular continua funcionando normalmente.')) return;
+    if (!(await confirmar('Desconectar o WhatsApp do Radar? O celular continua funcionando normalmente.', { sim: 'Desconectar', perigo: true }))) return;
     await waApi('POST', 'logout'); toast('WhatsApp desconectado'); load();
   };
 
   if (!st) return <div className="wa-card"><Loader2 className="spin" size={20} /></div>;
   return (
+    <>{pausado && <p className="aviso">Envios pausados. {pausado} Confira no celular se o número não foi bloqueado. <button type="button" className="link" onClick={() => actions.servidor('/whatsapp/retomar').then(() => toast('Envios retomados'), (e) => toast(e.message))}>Retomar envios</button></p>}
     <div className="wa-card">
       {st.state === 'open'
         ? <span className="botc-ic" style={{ width: 64, height: 64, background: 'var(--green)', borderRadius: 18 }}><ShieldCheck size={28} /></span>
@@ -44,6 +46,6 @@ export default function WhatsAppConnect() {
             : !st.qr && <button type="button" className="btn btn-primary btn-sm" onClick={connect} disabled={busy || st.state === 'connecting'}><QrCode size={14} />Gerar código</button>}
         </div>
       </div>
-    </div>
+    </div></>
   );
 }

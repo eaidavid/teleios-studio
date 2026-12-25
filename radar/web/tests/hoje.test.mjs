@@ -34,7 +34,7 @@ test('Hoje renderiza presentes e atividades sem robô, preservando as atividades
     const { seedBots, seedSettings } = await server.ssrLoadModule('/src/data/seed.js');
     const fixture = {
       leads: [], conversations: {}, control: {}, activity: [], bots: seedBots,
-      approvals: [], sentToday: 0, settings: seedSettings, requests: [],
+      approvals: [], cobrancas: [], propostas: [], clientes: [], retornos: [], rodadas: [], errors: 0, sentToday: 0, settings: seedSettings, requests: [],
     };
     const render = (patch) => {
       store.setState({ ...fixture, ...patch });
@@ -54,12 +54,11 @@ test('Hoje renderiza presentes e atividades sem robô, preservando as atividades
     assert.ok(render({ bots: [], activity: activities }).includes('presente da Rota do Sofá pronto'));
     assert.ok(!render({}).includes('NaN%'), 'funil vazio não pode produzir largura inválida');
 
-    const proposalHtml = render({ leads: [
-      { id: 1, stage: 'prop', analysis: { ticket: { oneOff: 1000 } } },
-      { id: 2, stage: 'opened' },
-      { id: 3, stage: 'opened' },
-    ] });
-    assert.match(proposalHtml, /1 empresas/, 'contador de propostas usa a etapa prop');
+    const proposalHtml = render({
+      leads: [{ id: 1, name: 'Loja A', stage: 'prop' }, { id: 2, name: 'Loja B', stage: 'opened' }],
+      propostas: [{ id: 1, lead: 1, status: 'enviada', valores: { implantacao: 1497 } }, { id: 2, lead: 2, status: 'aceita', valores: { implantacao: 1497 } }],
+    });
+    assert.match(proposalHtml, /1 empresa,/, 'contador de propostas usa as propostas abertas');
   } finally {
     await server.close();
   }

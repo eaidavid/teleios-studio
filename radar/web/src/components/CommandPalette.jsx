@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, CornerDownLeft, Plus, Search, Sparkles, Target } from 'lucide-react';
+import { ArrowRight, CornerDownLeft, Gift, PhoneCall, Plus, Search, Sparkles, Target } from 'lucide-react';
 import { getState, useStore } from '../data/store';
 import { useApp } from '../App';
 import { Avatar, ease } from './ui';
@@ -17,6 +17,8 @@ export default function CommandPalette({ open, onClose, nav }) {
   const items = useMemo(() => {
     const t = q.trim().toLowerCase();
     const acts = [
+      { group: 'Ações', label: 'Ligar agora', icon: <PhoneCall size={16} />, run: () => app.go('ligar') },
+      { group: 'Ações', label: 'Criar presente: ver quem está pronto', icon: <Gift size={16} />, run: () => app.go('leads-pronto') },
       { group: 'Ações', label: 'Criar lead', icon: <Plus size={16} />, run: () => app.newLead({}) },
       { group: 'Ações', label: 'Nova campanha de busca', icon: <Sparkles size={16} />, run: () => app.go('campanhas-nova') },
     ];

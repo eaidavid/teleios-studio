@@ -7,7 +7,8 @@ import { useSyncExternalStore } from 'react';
 import { analyze } from './analysis';
 import { makeLead, seedBots, seedCampaigns, seedConversations, seedLeads, seedSettings } from './seed';
 
-const KEY = 'teleios-radar-v3';
+const KEY = 'teleios-radar-v4';
+const NOVOS = { retornos: [], ligacoes: [], propostas: [], cobrancas: [], clientes: [], presentes: [], robos: {}, orfas: [], backup: null, outbox: [] };
 
 function fresh() {
   const leads = seedLeads().map((l, i) => (i < 40 ? { ...l, analysis: analyze(l) } : l));
@@ -29,15 +30,16 @@ function fresh() {
     approvals: [{ lead: 5 }, { lead: 9 }],
     sites: [],
     requests: [],
+    ...NOVOS,
   };
 }
 
-const empty = () => ({ requests: [], leads: [], campaigns: [], conversations: {}, control: {}, bots: seedBots, settings: seedSettings, sentToday: 0, activity: [], approvals: [], sites: [] });
+const empty = () => ({ ...NOVOS, requests: [], leads: [], campaigns: [], conversations: {}, control: {}, bots: seedBots, settings: seedSettings, sentToday: 0, activity: [], approvals: [], sites: [] });
 
 function loadLocal() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { requests: [], ...JSON.parse(raw) };
+    if (raw) return { ...NOVOS, requests: [], ...JSON.parse(raw) };
   } catch { /* sem armazenamento disponível */ }
   return fresh();
 }
@@ -64,7 +66,7 @@ async function api(path, method = 'GET', body) {
     headers: body ? { 'content-type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (res.status === 401) { set((s) => ({ ...s, session: { mode: 'login', user: null } })); throw new Error('Faça login.'); }
+  if (res.status === 401 && path !== '/login') { set((s) => ({ ...s, session: { mode: 'login', user: null } })); throw new Error('Faça login.'); }
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j.error || `Erro ${res.status}`);
   return j;
@@ -113,6 +115,10 @@ export async function boot() {
   // Traz o que o Claude e o Caçador fizeram enquanto a tela está aberta
   setInterval(() => { if (isApi() && document.visibilityState === 'visible' && Date.now() - lastEdit > 5000) refresh().catch(() => {}); }, 20000);
 }
+
+export const senhaApi = (acao, body) => api(`/senha/${acao}`, 'POST', body);
+export const trocarSenha = (body) => api('/password', 'POST', body);
+export const lerApi = (path) => api(path);
 
 export const waApi = (method, action = '') => api(`/whatsapp${action ? `/${action}` : ''}`, method);
 
@@ -165,10 +171,18 @@ export const actions = {
       sync('/leads/restore', 'POST', { leads: removed });
     };
   },
-  moveLeads(ids, stage) {
-    set((s) => ({ ...s, leads: s.leads.map((l) => (ids.includes(l.id) ? { ...l, stage, lastContactAt: Date.now() } : l)) }));
-    sync('/leads/bulk', 'POST', { ids, op: 'move', stage });
+  moveLeads(ids, stage, perda) {
+    set((s) => ({ ...s, leads: s.leads.map((l) => (ids.includes(l.id) ? { ...l, stage, ...(perda ? { perda: { ...perda, at: Date.now() } } : {}) } : l)) }));
+    return sync('/leads/bulk', 'POST', { ids, op: 'move', stage, ...perda }).then(() => isApi() && ['won', 'lost'].includes(stage) && refresh());
   },
+  /* Ações que só existem no servidor: grava, recarrega e devolve a resposta */
+  async servidor(path, body = {}, method = 'POST') {
+    if (!isApi()) throw new Error('Isso funciona com o Radar no servidor. Aqui é a demonstração.');
+    const r = await api(path, method, body);
+    await refresh().catch(() => {});
+    return r;
+  },
+  primeira: (id) => api(`/leads/${id}/primeira`),
   tagLeads(ids, tag) {
     set((s) => ({ ...s, leads: s.leads.map((l) => (ids.includes(l.id) && !l.tags.includes(tag) ? { ...l, tags: [...l.tags, tag] } : l)) }));
     sync('/leads/bulk', 'POST', { ids, op: 'tag', tag });
@@ -255,9 +269,9 @@ export const actions = {
     }));
     sync(`/conversations/${id}/control`, 'POST', { who });
   },
-  send(id, text) {
+  async send(id, text) {
+    if (isApi()) { await api(`/conversations/${id}/send`, 'POST', { text }); await refresh(); return; }
     set((s) => ({ ...s, conversations: { ...s.conversations, [id]: [...(s.conversations[id] || []), { t: 'out', by: 'Você', me: true, text, at: Date.now() }] } }));
-    sync(`/conversations/${id}/send`, 'POST', { text });
   },
   resolve(id) {
     set((s) => ({ ...s, control: { ...s.control, [id]: 'done' } }));

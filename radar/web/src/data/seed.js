@@ -18,7 +18,10 @@ export const STAGES = [
   { id: 'qual', name: 'Qualificadas', short: 'Qualificada', color: '#C98BE8' },
   { id: 'prop', name: 'Proposta', short: 'Proposta', color: '#FF7A59' },
   { id: 'won', name: 'Ganhas', short: 'Ganha', color: '#00C48C' },
+  { id: 'lost', name: 'Perdidas', short: 'Perdida', color: '#E5616B' },
 ];
+/* Etapas em que dá para avançar com teclado e setas; "Perdidas" sempre pede o motivo */
+export const OPEN_STAGES = STAGES.filter((s) => s.id !== 'lost');
 
 export const CATEGORIES = {
   'Clínica de estética': { pre: ['Clínica', 'Estética', 'Espaço'], suf: ['Aurora', 'Bella Forma', 'Lumière', 'Essenza', 'Vitta', 'Pele Nova'], palette: ['#F3E4E1', '#4A1F2A', '#C86B7E'] },
@@ -139,20 +142,25 @@ export const seedConversations = {
   ],
 };
 
+// O que cada robô faz de verdade. "quando" e "rules" vêm do código, não do banco:
+// a tela só promete o que o servidor executa.
 export const seedBots = [
-  { id: 'cacador', name: 'Caçador', role: 'Busca', color: '#00C48C', icon: 'Radar', on: true, desc: 'Procura empresas no Google Maps a partir das suas campanhas e confere quais têm WhatsApp.', rules: ['Roda às 8h, de segunda a sexta', 'Ignora quem já está no funil'], stats: '41 empresas hoje' },
-  { id: 'analista', name: 'Analista', role: 'Diagnóstico', color: '#C98BE8', icon: 'ScanSearch', on: true, desc: 'Avalia site, Instagram, avaliações e anúncios de cada empresa e dá uma nota de oportunidade.', rules: ['Aponta o ponto fraco que a agência resolve', 'Gera o briefing do site-prévia'], stats: '17 análises hoje' },
-  { id: 'construtor', name: 'Webdesigner', role: 'Site-prévia', color: '#E86FB0', icon: 'LayoutTemplate', on: true, desc: 'Cria o site-prévia de cada empresa como um projeto autoral: conceito, identidade própria, fotos reais, tipografia com personalidade e as animações da Teleios.', rules: ['Respeita a marca do cliente; sem marca, cria uma identidade autêntica', 'Passa pela rubrica de qualidade antes de entregar', 'Nada inventado: só números e depoimentos reais'], stats: '' },
-  { id: 'redator', name: 'Redator', role: 'Primeiro contato', color: '#E8B04A', icon: 'PenLine', on: true, desc: 'Escreve uma mensagem por empresa, citando um fato real do negócio.', rules: ['Testa duas abordagens e fica com a melhor', 'Pede aprovação quando tem dúvida'], stats: '23 mensagens hoje' },
-  { id: 'followup', name: 'Follow-up', role: 'Ritmo', color: '#6F86C8', icon: 'Repeat', on: true, desc: 'Volta a falar com quem não respondeu, no prazo certo, até 3 contatos.', rules: ['2 dias, depois 4 dias', 'Para no primeiro "não"'], stats: '9 retomadas hoje' },
-  { id: 'triagem', name: 'Triagem', role: 'Respostas', color: '#FF7A59', icon: 'Inbox', on: true, desc: 'Lê cada resposta, entende a intenção e te chama na hora certa, com sugestão de resposta.', rules: ['Interessado, dúvida, pediu ligação ou sem interesse', 'Tira o robô da conversa na hora'], stats: '3 respostas quentes' },
+  { id: 'cacador', name: 'Caçador', role: 'Busca', color: '#00C48C', icon: 'Radar', on: true, roda: 'sozinho', quando: 'No dia e na hora de cada campanha', desc: 'Procura empresas no Google Maps e joga no funil só quem é novo e do segmento.', rules: ['Uma busca por vez, no dia e na hora da campanha', 'Ignora quem já está no funil', 'Descarta quem está fora do nicho'] },
+  { id: 'analista', name: 'Analista', role: 'Diagnóstico', color: '#C98BE8', icon: 'ScanSearch', on: true, roda: 'sozinho', quando: 'Assim que o Caçador acha uma empresa', desc: 'Lê o site e as avaliações e dá a nota de oportunidade.', rules: ['Menos de 15 avaliações: no máximo 50', 'Nota abaixo de 4,3: no máximo 40', 'Análise aprofundada: só pela fila do Claude'] },
+  { id: 'presente', name: 'Presente', role: 'Material grátis', color: '#B07A4A', icon: 'Gift', on: true, roda: 'claude', quando: 'Quando você diz “Faz os pedidos do Radar”', desc: 'Monta a página do presente com bio, capas, posts e Reels, usando as fotos reais da loja.', rules: ['Só fatos reais, tirados do Google', 'Conta as aberturas do cliente, sem as da equipe'] },
+  { id: 'construtor', name: 'Webdesigner', role: 'Site-prévia', color: '#E86FB0', icon: 'LayoutTemplate', on: true, roda: 'claude', quando: 'Quando você diz “Faz os pedidos do Radar”', desc: 'Cria o site-prévia da empresa com identidade própria e fotos reais.', rules: ['Respeita a marca do cliente', 'Nada inventado: só números e depoimentos reais'] },
+  { id: 'redator', name: 'Redator', role: 'Primeiro contato', color: '#E8B04A', icon: 'PenLine', on: true, roda: 'sozinho', quando: 'Ao preparar a primeira mensagem', desc: 'Prepara a primeira mensagem com o texto do seu plano, sem link e sem propaganda.', rules: ['Alterna entre as versões A e B e guarda qual foi usada', 'Mostra a taxa de resposta de cada uma a partir de 20 envios'] },
+  { id: 'followup', name: 'Follow-up', role: 'Ritmo', color: '#6F86C8', icon: 'Repeat', on: true, roda: 'sozinho', quando: 'A cada minuto, dentro do seu horário', desc: 'Volta a falar com quem não respondeu.', rules: ['2º contato no dia 2 e o último no dia 5', 'Para na primeira resposta', 'Respeita o limite e o horário de envio'] },
+  { id: 'triagem', name: 'Triagem', role: 'Respostas', color: '#FF7A59', icon: 'Inbox', on: true, roda: 'sozinho', quando: 'Na hora em que a resposta chega', desc: 'Separa a resposta em quer, dúvida, pediu ligação ou não quer. Quem quer vai para o topo da tela Hoje.', rules: ['Classifica por palavras, sem inteligência artificial', 'Quem pede para parar é bloqueado na hora'] },
 ];
 
 export const seedSettings = {
   whatsapp: { connected: true, number: '+55 15 9••••-4821', warmupDay: 12, warmupTotal: 14 },
-  limits: { daily: 25, minInterval: 3, maxInterval: 9, start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5], skipHolidays: true },
-  messages: { tone: 'Próximo e direto', signature: 'David, Agência Teleios', optOut: 'parar, não tenho interesse, remove, sair', maxFollowups: 3, approveSensitive: true, autoSend: false },
-  ai: { model: 'Claude Sonnet', creativity: 0.4, analyzeOnFind: true, keyConfigured: false },
+  limits: { daily: 20, minInterval: 3, maxInterval: 9, start: '09:00', end: '18:00', days: [1, 2, 3, 4, 5], skipHolidays: true },
+  messages: { tone: 'Próximo e direto', signature: 'David, Agência Teleios', optOut: 'parar, pare, não tenho interesse, remove, remover, sair, não me chame', maxFollowups: 2, autoSend: false, versoes: {} },
+  ai: { analyzeOnFind: true, keyConfigured: false },
   integrations: { scraperUrl: 'http://google-maps-scraper:8080', calendar: false, webhook: '' },
   data: { retentionDays: 365, deleteOnOptOut: true },
+  // Dados de quem assina o contrato e recebe. Preencher em Configurações → Vitrine.
+  vitrine: { razao: '', documento: '', endereco: '', email: '', whatsapp: '', pixChave: '', pixNome: '', pixCidade: '', implantacao: 1497, valorParcela: 529, mensalidade: 497, implantacaoLancamento: 747, vencimento: 10 },
 };

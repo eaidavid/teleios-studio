@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test tests/core.test.mjs tests/integration.test.mjs"
+    "test": "node --test tests/core.test.mjs tests/vfinal.test.mjs tests/integration.test.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "11.0.2",

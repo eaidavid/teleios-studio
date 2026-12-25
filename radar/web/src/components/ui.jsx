@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, animate } from 'framer-motion';
-import { CheckCircle2, X } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, Search, X } from 'lucide-react';
 import { LOGO } from './logo-path';
 import { STAGES } from '../data/seed';
 
@@ -16,9 +17,11 @@ export function Logo() {
 }
 
 const AV = ['#00C48C', '#6F86C8', '#E8B04A', '#C98BE8', '#FF7A59', '#2BA3B8', '#E9EEEC'];
-export function Avatar({ name = '?', size = '' }) {
+export function Avatar({ name = '?', size = '', foto }) {
+  const [falhou, setFalhou] = useState(false);
   const h = [...name].reduce((a, c) => a + c.charCodeAt(0), 0);
   const ini = name.replace(/^(Clínica|Studio|Academia|Restaurante|Pet Shop|Ótica|Odonto|Barbearia|Escritório|Imobiliária|Advocacia|Fisio|Box|Espaço|Estética|Cantina|Bistrô|Pet|Sorriso|Clínica Vet)\s+/i, '').slice(0, 2);
+  if (foto && !falhou) return <span className={`avatar ${size}`} aria-hidden="true"><img src={foto} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFalhou(true)} /></span>;
   return <span className={`avatar ${size}`} style={{ background: AV[h % AV.length] }} aria-hidden="true">{ini}</span>;
 }
 
@@ -133,7 +136,8 @@ function useEsc(open, onClose) {
 
 export function Modal({ open, onClose, title, children, footer }) {
   useEsc(open, onClose);
-  return (
+  if (typeof document === 'undefined') return null;
+  return createPortal(
     <AnimatePresence>
       {open && (
         <>
@@ -145,7 +149,8 @@ export function Modal({ open, onClose, title, children, footer }) {
           </motion.div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 
@@ -163,6 +168,69 @@ export function Drawer({ open, onClose, children }) {
       )}
     </AnimatePresence>
   );
+}
+
+/* Seletor do Radar: substitui a caixa do navegador. Teclado: setas, Enter, Esc e digitar para achar.
+   options: [{ value, label, dot?, hint? }] · busca: mostra o campo de procurar dentro da lista */
+export function Select({ value, onChange, options, id, label, placeholder = 'Escolher', busca = false, className = '', disabled }) {
+  const [open, setOpen] = useState(false), [i, setI] = useState(0), [q, setQ] = useState(''), [pos, setPos] = useState(null);
+  const bt = useRef(null), painel = useRef(null), campo = useRef(null);
+  const sem = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const lista = useMemo(() => (q ? options.filter((o) => sem(`${o.label} ${o.hint || ''}`).includes(sem(q))) : options), [options, q]);
+  const atual = options.find((o) => o.value === value);
+  const abrir = () => { if (disabled) return; setQ(''); setI(Math.max(0, options.findIndex((o) => o.value === value))); setOpen(true); };
+  const fechar = () => { setOpen(false); bt.current?.focus({ preventScroll: true }); };
+  const escolher = (o) => { fechar(); if (o && o.value !== value) onChange(o.value); };
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const medir = () => {
+      const r = bt.current.getBoundingClientRect(), baixo = innerHeight - r.bottom, sobe = baixo < 260 && r.top > baixo, w = Math.min(Math.max(r.width, 200), innerWidth - 16);
+      setPos({ left: Math.max(8, Math.min(r.left, innerWidth - w - 8)), width: w, maxHeight: Math.min(340, (sobe ? r.top : baixo) - 16), ...(sobe ? { bottom: innerHeight - r.top + 6 } : { top: r.bottom + 6 }) });
+    };
+    medir();
+    const fora = (e) => { if (!painel.current?.contains(e.target) && !bt.current?.contains(e.target)) setOpen(false); };
+    addEventListener('resize', medir); addEventListener('scroll', medir, true); document.addEventListener('mousedown', fora);
+    return () => { removeEventListener('resize', medir); removeEventListener('scroll', medir, true); document.removeEventListener('mousedown', fora); };
+  }, [open]);
+  const pronto = open && !!pos;
+  useEffect(() => { if (pronto && busca) campo.current?.focus(); }, [pronto, busca]);
+  useEffect(() => { if (pronto) painel.current?.querySelector('[data-ativo="true"]')?.scrollIntoView({ block: 'nearest' }); }, [pronto, i]);
+  const tecla = (e) => {
+    if (!open) { if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); abrir(); } return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(); } else if (e.key === 'Tab') setOpen(false);
+    else if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(lista.length - 1, x + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
+    else if (e.key === 'Enter' || (e.key === ' ' && !busca)) { e.preventDefault(); escolher(lista[i]); }
+    else if (!busca && e.key.length === 1) { const n = lista.findIndex((o, k) => k > i && sem(o.label).startsWith(sem(e.key))); const m = n >= 0 ? n : lista.findIndex((o) => sem(o.label).startsWith(sem(e.key))); if (m >= 0) setI(m); }
+  };
+  return (
+    <>
+      <button ref={bt} type="button" id={id} disabled={disabled} className={`sel ${className}`} role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-label={label} aria-activedescendant={open && !busca && lista[i] ? `${id || 'sel'}-${i}` : undefined} onClick={() => (open ? fechar() : abrir())} onKeyDown={tecla}>
+        {atual?.dot && <i style={{ background: atual.dot }} />}<span className={atual ? '' : 'faint'}>{atual?.label || placeholder}</span><ChevronDown size={15} />
+      </button>
+      {pronto && createPortal(
+        <div ref={painel} className="sel-painel" style={pos} onKeyDown={tecla}>
+          {busca && <label className="sel-busca"><Search size={14} /><input ref={campo} value={q} onChange={(e) => { setQ(e.target.value); setI(0); }} placeholder="Digite para achar" aria-label={`Buscar em ${label || 'opções'}`} /></label>}
+          <div role="listbox" aria-label={label} className="sel-lista">
+            {lista.slice(0, 200).map((o, k) => (
+              <button type="button" key={String(o.value)} id={`${id || 'sel'}-${k}`} role="option" tabIndex={-1} data-ativo={k === i} aria-selected={o.value === value} className={`opt ${k === i ? 'foco' : ''}`} onMouseMove={() => k !== i && setI(k)} onClick={() => escolher(o)}>
+                {o.dot && <i className="ponto" style={{ background: o.dot }} />}<span>{o.label}{o.hint && <small>{o.hint}</small>}</span>{o.value === value && <Check size={14} />}
+              </button>
+            ))}
+            {!lista.length && <p className="faint" style={{ margin: 0, padding: 10 }}>Nada encontrado.</p>}
+            {lista.length > 200 && <p className="faint" style={{ margin: 0, padding: 10 }}>Mais {lista.length - 200}. Digite para achar.</p>}
+          </div>
+        </div>, document.body)}
+    </>
+  );
+}
+
+/* Confirmação do Radar no lugar da caixa do navegador: await confirmar('...') */
+let pedido = null; const csubs = new Set(); const avisa = () => csubs.forEach((f) => f());
+export const confirmar = (texto, { sim = 'Confirmar', perigo = false } = {}) => new Promise((ok) => { pedido?.ok(false); pedido = { texto, sim, perigo, ok }; avisa(); });
+export function Confirmacao() {
+  const p = useSyncExternalStore((f) => { csubs.add(f); return () => csubs.delete(f); }, () => pedido, () => null);
+  const fim = (r) => { pedido?.ok(r); pedido = null; avisa(); };
+  return <Modal open={!!p} onClose={() => fim(false)} title="Confirmar" footer={<><button type="button" className="btn btn-ghost" onClick={() => fim(false)}>Cancelar</button><button type="button" autoFocus className={`btn ${p?.perigo ? 'btn-danger' : 'btn-primary'}`} onClick={() => fim(true)}>{p?.sim}</button></>}><p style={{ margin: 0 }}>{p?.texto}</p></Modal>;
 }
 
 /* Popover simples que fecha ao clicar fora */
@@ -207,5 +275,14 @@ export function ago(ts) {
   if (h < 24) return `há ${h} h`;
   const d = Math.round(h / 24);
   return d === 1 ? 'ontem' : `há ${d} dias`;
+}
+/* Data de um próximo passo: "hoje", "amanhã", "atrasado 2 dias" */
+export function quando(ts) {
+  const dia = (x) => Math.floor((x - 3 * 36e5) / 864e5), n = dia(ts) - dia(Date.now());
+  const h = new Date(ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+  if (n < 0) return n === -1 ? 'venceu ontem' : `atrasado ${-n} dias`;
+  if (n === 0) return ts < Date.now() ? 'agora' : `hoje, ${h}`;
+  if (n === 1) return `amanhã, ${h}`;
+  return `${new Date(ts).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' })}, ${h}`;
 }
 export const money = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });

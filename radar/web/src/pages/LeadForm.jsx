@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { actions } from '../data/store';
-import { CATEGORIES, STAGES } from '../data/seed';
+import { CATEGORIES, OPEN_STAGES, STAGES } from '../data/seed';
 import { useApp } from '../App';
-import { Modal, toast } from '../components/ui';
+import { Modal, Select, toast } from '../components/ui';
 
-const EMPTY = { name: '', category: 'Clínica de estética', contact: '', phone: '', city: 'Sorocaba', neighborhood: '', website: '', instagram: '', email: '', stage: 'found', tags: [] };
+const EMPTY = { name: '', category: 'Móveis planejados', contact: '', phone: '', city: 'Goiânia', neighborhood: '', website: '', instagram: '', email: '', stage: 'found', tags: [] };
 
 /* Criar ou editar lead */
 export default function LeadForm({ value, onClose }) {
@@ -23,7 +23,8 @@ export default function LeadForm({ value, onClose }) {
     if (f.phone && !/^[\d\s()+-]{8,}$/.test(f.phone)) er.phone = 'Use só números, espaços e parênteses.';
     setErr(er);
     if (Object.keys(er).length) return;
-    const data = { ...f, tags: typeof f.tags === 'string' ? f.tags.split(',').map((t) => t.trim()).filter(Boolean) : f.tags, palette: CATEGORIES[f.category].palette };
+    const data = { ...f, tags: typeof f.tags === 'string' ? f.tags.split(',').map((t) => t.trim()).filter(Boolean) : f.tags, palette: f.palette || CATEGORIES[f.category]?.palette };
+    if (editing) for (const k of ['stage', 'perda', 'presente', 'blocked', 'lastContactAt', 'lastReplyAt', 'intelligence', 'analysis', 'notes']) if (k !== 'stage' || f.stage === value.stage) delete data[k]; // não regrava o que mudou enquanto o formulário estava aberto
     if (editing) { actions.updateLead(f.id, data); toast('Lead atualizado'); onClose(); }
     else { actions.createLead(data).then((id) => { toast('Lead criado'); onClose(); setTimeout(() => app.openLead(id), 200); }, (er2) => toast(er2.message)); }
   };
@@ -34,12 +35,12 @@ export default function LeadForm({ value, onClose }) {
       <form id="lead-form" onSubmit={save} style={{ display: 'grid', gap: 14 }} noValidate>
         <label className="field"><span>Nome da empresa *</span><input id="lf-name" className="input" value={f.name} onChange={set('name')} aria-invalid={!!err.name} autoFocus />{err.name && <small style={{ color: 'var(--danger)' }}>{err.name}</small>}</label>
         <div className="grid-2">
-          <label className="field"><span>Segmento</span><select id="lf-cat" className="select" value={f.category} onChange={set('category')}>{Object.keys(CATEGORIES).map((c) => <option key={c}>{c}</option>)}</select></label>
-          <label className="field"><span>Etapa</span><select id="lf-stage" className="select" value={f.stage} onChange={set('stage')}>{STAGES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <div className="field"><span>Segmento</span><Select id="lf-cat" label="Segmento" value={f.category} onChange={(v) => setF({ ...f, category: v })} options={[...new Set([...Object.keys(CATEGORIES), f.category].filter(Boolean))].map((c) => ({ value: c, label: c }))} /></div>
+          <div className="field"><span>Etapa</span><Select id="lf-stage" label="Etapa" value={f.stage} onChange={(v) => setF({ ...f, stage: v })} options={(f.stage === 'lost' ? STAGES : OPEN_STAGES).map((s) => ({ value: s.id, label: s.name, dot: s.color }))} /></div>
         </div>
         <div className="grid-2">
           <label className="field"><span>Contato</span><input id="lf-contact" className="input" value={f.contact} onChange={set('contact')} placeholder="Nome, cargo" /></label>
-          <label className="field"><span>Telefone / WhatsApp</span><input id="lf-phone" className="input" value={f.phone} onChange={set('phone')} placeholder="(15) 99999-0000" aria-invalid={!!err.phone} />{err.phone && <small style={{ color: 'var(--danger)' }}>{err.phone}</small>}</label>
+          <label className="field"><span>Telefone / WhatsApp</span><input id="lf-phone" className="input" value={f.phone} onChange={set('phone')} placeholder="(62) 99999-0000" aria-invalid={!!err.phone} />{err.phone && <small style={{ color: 'var(--danger)' }}>{err.phone}</small>}</label>
         </div>
         <div className="grid-2">
           <label className="field"><span>Cidade</span><input id="lf-city" className="input" value={f.city} onChange={set('city')} /></label>
