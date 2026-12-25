@@ -104,8 +104,8 @@ export async function migrate() {
     await client.query('begin');
     await client.query('select pg_advisory_xact_lock(728190)');
     await client.query('create table if not exists schema_migrations(version text primary key, applied_at timestamptz not null default now())');
-    // A 003 só acrescenta tabelas e colunas; por isso não pede a confirmação de backup da 002.
-    for (const { version, needsBackup } of [{ version: '002-intelligence', needsBackup: true }, { version: '003-vfinal' }]) {
+    // A 003 e a 004 só acrescentam tabelas e colunas; por isso não pedem a confirmação de backup da 002.
+    for (const { version, needsBackup } of [{ version: '002-intelligence', needsBackup: true }, { version: '003-vfinal' }, { version: '004-comprovantes' }]) {
       const applied = await client.query('select 1 from schema_migrations where version=$1', [version]);
       if (applied.rows.length) continue;
       if (needsBackup && process.env.NODE_ENV === 'production' && process.env.RADAR2_BACKUP_CONFIRMED !== '1') throw Error('Radar 2.0: faça backup e confirme RADAR2_BACKUP_CONFIRMED=1 antes da primeira migration.');

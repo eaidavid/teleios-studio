@@ -33,6 +33,20 @@ test('mensagem usa só elogio real', () => {
   assert.doesNotMatch(c.preencher(m, { name: 'X' }), /elogi|\{/);
 });
 
+test('comprovante: só confere quando tudo bate, e aviso interno do WhatsApp não vira resposta', async () => {
+  process.env.DATABASE_URL ||= 'postgres://x@127.0.0.1:1/x';
+  const { comparar, mesmoNome, tipoReal } = await import('../src/comprovantes.js'), { conteudo, textoDe } = await import('../src/whatsapp.js');
+  const cobranca = { valor: 748.5, created_at: '2026-12-20T12:00:00Z' }, nomes = ['David Alves Cavalcante'], hoje = '2026-12-24';
+  const bom = { tipo: 'pix_feito', valor: 748.5, recebedor: 'DAVID A CAVALCANTE', data: '2026-12-22', id_transacao: 'E123' }, ver = (x, mais = {}) => comparar({ leitura: { ...bom, ...x }, cobranca, nomes, hoje, ...mais });
+  assert.deepEqual(ver({}), []);
+  assert.match(ver({ valor: 74.85 })[0], /74,85/); assert.match(ver({ tipo: 'agendado' })[0], /agendado/); assert.match(ver({ recebedor: 'Joana Cavalcante' })[0], /Joana/);
+  assert.match(ver({ data: '2026-12-01' })[0], /antes/); assert.match(ver({ data: '2027-01-02' })[0], /futura/); assert.match(ver({}, { repetido: true })[0], /já foi usado/); assert.equal(ver({ tipo: 'outro' }).length, 1); assert.equal(ver({ valor: undefined, recebedor: '', data: undefined, id_transacao: '' }).length, 4);
+  assert.ok(!mesmoNome('David', 'David Alves')); assert.ok(!mesmoNome('', 'David'));
+  assert.equal(tipoReal(Buffer.from('<html>')), null); assert.equal(tipoReal(Buffer.from('%PDF-1.7')), 'application/pdf');
+  assert.equal(textoDe(conteudo({ ephemeralMessage: { message: { extendedTextMessage: { text: 'oi' } } } })), 'oi');
+  assert.equal(textoDe({ protocolMessage: { type: 0 } }), ''); assert.equal(textoDe({ audioMessage: {} }), '[áudio]'); assert.equal(textoDe({ reactionMessage: { text: '👍' } }), 'reagiu com 👍'); assert.equal(textoDe({ pollCreationMessage: {} }), '[mensagem]');
+});
+
 test('do primeiro ao último clique', { skip: !process.env.RADAR_TEST_DATABASE_URL, timeout: 120000 }, async () => {
   const porta = 55441, B = `http://127.0.0.1:${porta}`, senha = randomBytes(12).toString('hex'), email = `t${Date.now()}@teste.com`;
   Object.assign(process.env, { DATABASE_URL: process.env.RADAR_TEST_DATABASE_URL, NODE_ENV: 'test', PUBLIC_URL: B, PRESENTE_URL: `${B}/presente`, VENDA_URL: B, ADMIN_EMAIL: email, ADMIN_PASSWORD: senha, MCP_TOKEN: 'x'.repeat(48), PORT: String(porta), WA_AUTH_DIR: '/tmp/radar-teste-wa' });
@@ -111,6 +125,14 @@ test('do primeiro ao último clique', { skip: !process.env.RADAR_TEST_DATABASE_U
     // cobrança Pix da 1ª metade; pagar + acessos + fotos inicia os 7 dias úteis
     const cb = await api(`/leads/${a.id}/cobranca`, 'POST', { tipo: 'implantacao' }); assert.equal(cb.valor, 748.5); assert.equal((await api(`/leads/${a.id}/cobranca`, 'POST', { tipo: 'implantacao' })).id, cb.id);
     assert.match((await http(new URL(cb.url).pathname, { cookie: '' })).t, /br\.gov\.bcb\.pix/);
+    // comprovante: guarda, lê, compara e nunca dá baixa sozinho
+    const comp = await import('../src/comprovantes.js'), foto = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), randomBytes(400)]);
+    const cid = await comp.guardarComprovante(a.id, foto); assert.ok(cid); assert.equal(await comp.guardarComprovante(a.id, foto), cid, 'o mesmo arquivo não duplica');
+    assert.equal(await comp.guardarComprovante(a.id, Buffer.from('<script>')), null); assert.equal(await comp.guardarComprovante(b.id, foto), null, 'sem cobrança aberta não guarda');
+    const lido = { tipo: 'pix_feito', valor: 748.5, recebedor: 'David Teste', data: c.agoraBR().dia, id_transacao: `E${Date.now()}` };
+    assert.equal((await comp.registrarLeitura(cid, { ...lido, valor: 100 })).situacao, 'diverge'); assert.equal((await comp.registrarLeitura(cid, lido)).situacao, 'confere');
+    const est = await api('/state'); assert.equal(est.cobrancas.find((x) => x.id === cb.id).status, 'aberta', 'a leitura não marca como paga'); assert.equal(est.comprovantes.find((x) => x.id === cid).situacao, 'confere');
+    assert.equal((await http(`/api/comprovantes/${cid}/arquivo`)).s, 200); assert.equal((await http(`/api/comprovantes/${cid}/arquivo`, { cookie: '' })).s, 401);
     await api(`/cobrancas/${cb.id}/paga`, 'POST', {});
     await api(`/clientes/${a.id}/passo`, 'POST', { passo: 'acessos' });
     const cli = await api(`/clientes/${a.id}/passo`, 'POST', { passo: 'fotos' }); assert.ok(cli.feitos.entrada); assert.equal(cli.inicio, c.agoraBR().dia); assert.equal(cli.renovacao, c.somaMeses(cli.inicio, 6));
@@ -133,7 +155,7 @@ test('do primeiro ao último clique', { skip: !process.env.RADAR_TEST_DATABASE_U
   } finally {
     srv.kill('SIGTERM');
     if (ids.length) {
-      for (const t of ['clientes', 'cobrancas', 'contratos', 'propostas']) await q(`delete from ${t} where lead_id = any($1)`, [ids]);
+      for (const t of ['clientes', 'comprovantes', 'cobrancas', 'contratos', 'propostas']) await q(`delete from ${t} where lead_id = any($1)`, [ids]);
       await q('delete from leads where id = any($1)', [ids]); await q('delete from users where email = $1', [email]);
     }
     await pool.end();

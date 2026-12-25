@@ -813,3 +813,4 @@ input[type='number'] { appearance: textfield; -moz-appearance: textfield; } inpu
 .toast svg { flex: none; } .modal-f .btn { white-space: nowrap; }
 .dl dd .link { margin-left: 8px; }
 .timeline div > b + small { display: block; margin-top: 2px; }
+.linhas > .cob-acao, .linhas > .comprovante { border-top: 0; padding-top: 0; } .linhas > .comprovante { padding: 10px 12px; margin-bottom: 10px; border-radius: 12px; background: var(--surface-3); }

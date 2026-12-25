@@ -81,7 +81,7 @@ export default function Hoje() {
   const sent = useStore((s) => s.sentToday);
   const daily = useStore((s) => s.settings.limits.daily);
 
-  const requests = useStore((s) => s.requests) || [], retornos = useStore((s) => s.retornos) || [], presentes = useStore((s) => s.presentes) || [], propostas = useStore((s) => s.propostas) || [];
+  const requests = useStore((s) => s.requests) || [], retornos = useStore((s) => s.retornos) || [], presentes = useStore((s) => s.presentes) || [], propostas = useStore((s) => s.propostas) || [], comprovantes = useStore((s) => s.comprovantes) || [], cobrancas = useStore((s) => s.cobrancas) || [];
   const backup = useStore((s) => s.backup), live = useStore((s) => s.session?.mode === 'api'), whatsapp = useStore((s) => s.settings.whatsapp);
   const [msg, setMsg] = useState(null);
   const agora = Date.now();
@@ -103,7 +103,9 @@ export default function Hoje() {
   const vencidos = retornos.filter((r) => !r.auto && r.due < agora && leads.some((l) => l.id === r.lead));
   const semResposta = presentes.filter((p) => p.aberturas > 0 && leads.some((l) => l.id === p.lead && l.stage === 'opened'));
   const pl = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  const pagos = comprovantes.filter((x) => cobrancas.some((c) => c.id === x.cobranca && c.status === 'aberta'));
   const pend = [
+    pagos.length && { t: pl(pagos.length, 'comprovante para conferir', 'comprovantes para conferir'), href: `#clientes-${pagos[0].lead}` },
     queue.length && { t: pl(queue.length, 'resposta esperando', 'respostas esperando'), href: '#conversas' },
     vencidos.length && { t: pl(vencidos.length, 'retorno vencido', 'retornos vencidos'), href: '#ligar' },
     semResposta.length && { t: pl(semResposta.length, 'presente aberto sem resposta', 'presentes abertos sem resposta'), href: '#leads-opened' },

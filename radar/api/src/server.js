@@ -16,6 +16,7 @@ import { logActivity } from './routes.js';
 import { fotosDoPresente, renderPresente } from './templates/presente.js';
 import { ehEquipe } from './equipe.js';
 import { registerComercial } from './comercial.js';
+import { registerComprovantes } from './comprovantes.js';
 import { startAgenda, stopAgenda } from './agenda.js';
 import { manutencao } from './manutencao.js';
 import { lembrarLigacao } from './retornos.js';
@@ -39,6 +40,7 @@ guard(app);
 registerAuth(app);
 registerRoutes(app);
 registerComercial(app);
+registerComprovantes(app);
 registerIntelligenceRoutes(app);
 registerMcp(app);
 

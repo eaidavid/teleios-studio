@@ -1,10 +1,10 @@
 // Peças da venda usadas na ficha, no Funil e em Ligar agora: mensagem pronta, resultado da ligação,
 // motivo da perda, proposta e cobrança.
 import React, { useEffect, useState } from 'react';
-import { Copy, ExternalLink, FileText, MessageCircle, Phone, QrCode, Send, Smartphone } from 'lucide-react';
+import { Copy, ExternalLink, FileText, MessageCircle, Phone, QrCode, ReceiptText, Send, Smartphone } from 'lucide-react';
 import { actions, useStore } from '../data/store';
 import { MODELOS, MOTIVOS, OFERTA, RESULTADOS, preencher, problemas, reais, dataBR, nomeLoja } from '../data/comercial';
-import { Modal, Select, confirmar, quando, toast } from './ui';
+import { Modal, Select, ago, confirmar, quando, toast } from './ui';
 
 export const foneBR = (f) => { const d = String(f || '').replace(/\D/g, '').replace(/^0+/, ''); return d.length === 10 || d.length === 11 ? `55${d}` : d; };
 export const copiar = (t, ok = 'Copiado') => navigator.clipboard?.writeText(t).then(() => toast(ok), () => toast('Não foi possível copiar'));
@@ -46,7 +46,7 @@ export function Resultado({ lead, onDone }) {
 }
 
 /* Mensagem do plano, já preenchida. Pelo Radar sai com ritmo; pelo celular abre o WhatsApp e registra. */
-export function Mensagem({ lead, open, onClose, inicial, retorno, onDone }) {
+export function Mensagem({ lead, open, onClose, inicial, retorno, onDone, pronto }) {
   const conv = useStore((s) => s.conversations[lead?.id]), wa = useStore((s) => s.wa?.state);
   const primeira = lead && !lead.lastContactAt && !lead.lastReplyAt;
   const [m, setM] = useState('primeira'), [texto, setTexto] = useState(''), [versao, setVersao] = useState(null), [busy, setBusy] = useState(false);
@@ -55,7 +55,7 @@ export function Mensagem({ lead, open, onClose, inicial, retorno, onDone }) {
     if (id === 'primeira') { try { const p = await actions.primeira(lead.id); setTexto(p.texto); setVersao(p.versao); return; } catch { /* sem servidor ou Redator pausado: usa a versão A */ } }
     setTexto(preencher(MODELOS.find((x) => x.id === id).texto, lead));
   };
-  useEffect(() => { if (open && lead) usar(inicial || (primeira ? 'primeira' : conv?.at(-1)?.t === 'in' ? (lead.presente ? 'presente' : 'respondeu') : 'abriu')); }, [open, lead?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open && lead && pronto) { setM('cobranca'); setVersao(null); setTexto(pronto); } else if (open && lead) usar(inicial || (primeira ? 'primeira' : conv?.at(-1)?.t === 'in' ? (lead.presente ? 'presente' : 'respondeu') : 'abriu')); }, [open, lead?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!lead) return null;
   const semLink = m === 'presente' && !lead.presente;
   const mandar = async (via) => {
@@ -72,7 +72,7 @@ export function Mensagem({ lead, open, onClose, inicial, retorno, onDone }) {
   return (
     <Modal open={open} onClose={onClose} title={`WhatsApp · ${nomeLoja(lead)}`}
       footer={<><button type="button" className="btn btn-ghost" disabled={busy || !texto.trim() || semLink} onClick={() => mandar('celular')}><Smartphone size={15} />Pelo celular</button><button type="button" className="btn btn-primary" disabled={busy || !texto.trim() || semLink || (!primeira && wa !== 'open')} onClick={() => mandar('radar')}><Send size={15} />{primeira ? 'Pôr na fila' : 'Enviar pelo Radar'}</button></>}>
-      <div className="field"><span>Momento</span><Select id="msg-modelo" label="Momento da conversa" value={m} onChange={usar} options={MODELOS.filter((x) => x.versao !== 'B').map((x) => ({ value: x.id, label: x.quando }))} /></div>
+      {!pronto && <div className="field"><span>Momento</span><Select id="msg-modelo" label="Momento da conversa" value={m} onChange={usar} options={MODELOS.filter((x) => x.versao !== 'B').map((x) => ({ value: x.id, label: x.quando }))} /></div>}
       <label className="field"><span>Mensagem{versao ? ` · versão ${versao}` : ''}</span><textarea className="textarea" style={{ minHeight: 130 }} value={texto} onChange={(e) => setTexto(e.target.value)} /></label>
       {semLink && <p className="aviso">Esse lead ainda não tem presente. Crie o presente antes de mandar o link.</p>}
       {lead.instagramFonte === 'busca' && m === 'respondeu' && <p className="aviso">O Instagram veio de uma busca. Confira se é o perfil certo.</p>}
@@ -123,13 +123,19 @@ export function GerarCobranca({ lead, tipo, label, className = 'btn btn-primary 
   return <button type="button" className={className} disabled={busy} onClick={go}><QrCode size={14} />{label}</button>;
 }
 export function Cobranca({ c }) {
+  const lead = useStore((s) => s.leads.find((l) => l.id === c.lead)), todos = useStore((s) => s.comprovantes), comps = (todos || []).filter((x) => x.cobranca === c.id), [mandar, setMandar] = useState(false);
   const hoje = new Date(Date.now() - 3 * 36e5).toISOString().slice(0, 10), atrasada = c.status === 'aberta' && c.vence < hoje;
   const paga = async (v) => { try { await actions.servidor(`/cobrancas/${c.id}/paga`, { paga: v }); toast(v ? 'Marcada como paga' : 'Voltou para em aberto'); } catch (e) { falha(e); } };
   return (
+    <>
     <div><QrCode size={16} /><span><b>{reais(c.valor)}</b><small>{c.descricao} · {c.status === 'paga' ? `paga em ${dataBR(c.pagaEm)}` : `vence ${dataBR(c.vence)}`}</small></span>
       <span className={`pill ${c.status === 'paga' ? 'ok' : atrasada ? 'bad' : 'cool'}`}>{c.status === 'paga' ? 'Paga' : atrasada ? 'Atrasada' : 'Em aberto'}</span>
       <button type="button" className="btn-icon sm" aria-label="Copiar link de pagamento" onClick={() => copiar(c.url, 'Link copiado')}><Copy size={13} /></button>
       {c.provedor === 'pix' && <button type="button" className="link" onClick={() => paga(c.status !== 'paga')}>{c.status === 'paga' ? 'Desfazer' : 'Recebi'}</button>}</div>
+    {c.status === 'aberta' && c.provedor === 'pix' && lead && <div className="cob-acao"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setMandar(true)}><Send size={14} />Mandar o Pix no WhatsApp</button></div>}
+    {comps.map((x) => <div key={x.id} className="comprovante"><ReceiptText size={16} /><span><b>{x.situacao === 'novo' ? 'Arquivo recebido' : x.situacao === 'confere' ? 'Os dados conferem' : 'Não confere'}</b><small>{x.situacao === 'novo' ? 'Na fila do Claude para ler' : x.situacao === 'confere' ? (c.status === 'paga' ? 'Pagamento confirmado por você' : 'Veja no extrato se caiu e toque em Recebi') : `${x.avisos.join('. ')}.`}</small></span><span className={`pill ${x.situacao === 'confere' ? 'ok' : x.situacao === 'diverge' ? 'bad' : 'cool'}`}>{ago(x.at)}</span><a className="link" href={`/api/comprovantes/${x.id}/arquivo`} target="_blank" rel="noopener noreferrer">Ver</a></div>)}
+    <Mensagem lead={lead} open={mandar} onClose={() => setMandar(false)} pronto={`Segue o Pix: ${c.descricao}, ${reais(c.valor)}.\n${c.url}\n\nDepois de pagar, me manda o comprovante por aqui?`} />
+    </>
   );
 }
 export const Ligar = ({ lead, className = 'btn btn-ghost', children = 'Ligar', onClick }) => (lead.phone && !lead.blocked

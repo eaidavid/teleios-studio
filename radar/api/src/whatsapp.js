@@ -4,10 +4,11 @@
 import { mkdirSync } from 'node:fs';
 import pino from 'pino';
 import QRCode from 'qrcode';
-import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, Browsers } from '@whiskeysockets/baileys';
+import makeWASocket, { DisconnectReason, downloadMediaMessage, fetchLatestBaileysVersion, useMultiFileAuthState, Browsers } from '@whiskeysockets/baileys';
 import { q, tx, kvGet, kvSet, leadRow } from './db.js';
 import { getSettings, patchSettings, botOn } from './settings.js';
 import { agoraBR, classificar, feriado, modelo, pediuParaParar, preencher } from '../../web/src/data/comercial.js';
+import { LIMITE, guardarComprovante, temCobrancaPix, tipoAceito } from './comprovantes.js';
 import { cancelar, programarSeguimento, rodarFollowup } from './retornos.js';
 
 const AUTH_DIR = process.env.WA_AUTH_DIR || '/data/wa-auth';
@@ -56,9 +57,10 @@ export async function connect() {
       }
     }
   });
-  sock.ev.on('messages.upsert', ({ messages, type }) => {
-    if (type !== 'notify') return;
-    for (const m of messages) onIncoming(m).catch((e) => log.warn(e));
+  // "append" é o que chegou enquanto o Radar estava fora do ar (reinício, atualização, queda)
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (!['notify', 'append'].includes(type)) return;
+    for (const m of messages) await onIncoming(m).catch((e) => log.warn(e)); // uma por vez, na ordem
   });
   // status 3 ou mais = chegou no aparelho do cliente
   sock.ev.on('messages.update', (lista) => {
@@ -143,25 +145,61 @@ async function findLeadByJid(m) {
   return null;
 }
 
+/* Mensagem temporária, de ver uma vez e documento com legenda vêm embrulhadas */
+export function conteudo(message) {
+  let c = message;
+  for (let i = 0; i < 5 && c; i++) {
+    const dentro = c.ephemeralMessage || c.viewOnceMessage || c.viewOnceMessageV2 || c.viewOnceMessageV2Extension || c.documentWithCaptionMessage;
+    if (!dentro) break;
+    c = dentro.message;
+  }
+  return c || null;
+}
+/* Texto que vai para a conversa. Vazio = aviso interno do WhatsApp (apagou, editou, mudou a chave), que não é resposta */
+export function textoDe(c) {
+  if (!c) return '';
+  if (c.reactionMessage) return c.reactionMessage.text ? `reagiu com ${c.reactionMessage.text}` : '';
+  const t = c.conversation || c.extendedTextMessage?.text || c.imageMessage?.caption || c.videoMessage?.caption || c.documentMessage?.caption || c.buttonsResponseMessage?.selectedDisplayText || c.templateButtonReplyMessage?.selectedDisplayText || c.listResponseMessage?.title;
+  if (t) return t;
+  const tipos = { audioMessage: '[áudio]', imageMessage: '[imagem]', videoMessage: '[vídeo]', documentMessage: '[documento]', stickerMessage: '[figurinha]', contactMessage: '[contato]', contactsArrayMessage: '[contato]', locationMessage: '[localização]', liveLocationMessage: '[localização]' };
+  const k = Object.keys(tipos).find((x) => c[x]);
+  if (k) return tipos[k];
+  const internos = ['protocolMessage', 'senderKeyDistributionMessage', 'messageContextInfo', 'keepInChatMessage', 'pinInChatMessage', 'encReactionMessage', 'pollUpdateMessage'];
+  return Object.keys(c).some((x) => c[x] && !internos.includes(x)) ? '[mensagem]' : '';
+}
+
 async function onIncoming(m) {
-  if (m.key.fromMe || !m.message || m.key.remoteJid?.endsWith('@g.us') || m.key.remoteJid === 'status@broadcast') return;
-  const text = m.message.conversation || m.message.extendedTextMessage?.text || m.message.imageMessage?.caption || (m.message.audioMessage ? '[áudio]' : m.message.imageMessage ? '[imagem]' : '[mensagem]');
+  if (m.key.fromMe || !m.message || m.key.remoteJid?.endsWith('@g.us') || /@(broadcast|newsletter)$/.test(m.key.remoteJid || '')) return;
+  const c = conteudo(m.message), text = textoDe(c);
+  if (!text) return;
+  const at = Number(m.messageTimestamp) * 1000 || Date.now();
+  if (at < Date.now() - 7 * 864e5) return; // histórico antigo não vira resposta nova
   const row = await findLeadByJid(m);
   if (!row) return; // não é lead do Radar: ignora (o WhatsApp do celular continua normal)
+  if (m.key.id && (await q('select 1 from conversations where lead_id = $1 and messages @> $2::jsonb', [row.id, JSON.stringify([{ wid: m.key.id }])])).rows[0]) return; // já entrou
   if (!row.data.waLid && m.key.remoteJid?.endsWith('@lid')) await q('update leads set data = data || $2 where id = $1', [row.id, { waLid: m.key.remoteJid }]);
-  await receber(row.id, text);
+  await receber(row.id, text, { wid: m.key.id, at });
+  // foto ou PDF de quem tem Pix em aberto: guarda para o Claude ler
+  const midia = c.imageMessage || c.documentMessage;
+  if (midia && tipoAceito(midia.mimetype) && Number(midia.fileLength || 0) <= LIMITE && await temCobrancaPix(row.id)) {
+    const nome = row.data.brandName || row.data.name;
+    try {
+      const arquivo = await downloadMediaMessage(m, 'buffer', {}, { logger: log, reuploadRequest: wa.sock?.updateMediaMessage });
+      if (await guardarComprovante(row.id, arquivo)) await q("insert into activity(bot, text) values ('cobranca', $1)", [`${nome} mandou um arquivo que pode ser o comprovante`]);
+    } catch (e) { log.warn(e); await q("insert into activity(bot, text) values ('cobranca', $1)", [`Não consegui baixar o arquivo de ${nome}. Veja no celular.`]); }
+  }
 }
 
 /* Triagem: separa a resposta por intenção, tira o robô da conversa e para os retornos */
-export async function receber(leadId, text) {
+export async function receber(leadId, text, { wid, at = Date.now() } = {}) {
   const { rows: [row] } = await q('select * from leads where id = $1', [leadId]);
   if (!row) return null;
   const { messages } = await getSettings();
   // pedir para parar vale sempre, mesmo com a Triagem pausada
   const isOut = pediuParaParar(text, messages.optOut);
   const intent = isOut ? 'sem_interesse' : (await botOn('triagem')) ? classificar(text, messages.optOut) : 'neutro';
-  await pushMsg(leadId, { t: 'in', text, at: Date.now(), intent }, 'me');
-  const patch = { lastReplyAt: Date.now(), intencao: intent, ...(isOut ? { blocked: 'Pediu para não ser contatado' } : {}) };
+  await pushMsg(leadId, { t: 'in', text, at, intent, wid: wid || undefined }, 'me');
+  const patch = { lastReplyAt: at, intencao: intent, ...(isOut ? { blocked: 'Pediu para não ser contatado' } : {}) };
   await q("update leads set data = data || $2, stage = case when stage in ('found','gift','sent') then (case when $3 = 'interessado' and exists (select 1 from presentes p where p.lead_id = leads.id) then 'accepted' else 'reply' end) when stage = 'opened' then 'reply' else stage end, updated_at = now() where id = $1", [leadId, patch, intent]);
   await q("delete from outbox where lead_id = $1 and status = 'pending'", [leadId]); // não insiste depois da resposta
   await cancelar(leadId, isOut ? {} : { tipo: 'whatsapp' });

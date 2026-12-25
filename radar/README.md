@@ -20,6 +20,14 @@ Busca global: `Ctrl+K`. Preço, escopo, mensagens, objeções e checklist ficam 
 Antes da primeira proposta, preencha **Configurações → Vitrine e cobrança** (nome, CNPJ, endereço e chave Pix).
 Sem `ASAAS_API_KEY`, a cobrança sai só por Pix e o pagamento é marcado à mão.
 
+## Pix e comprovante
+
+1. A cobrança gera um link com QR do Pix e o valor certo, usando a chave de Configurações.
+2. "Mandar o Pix no WhatsApp" envia o link e pede o comprovante.
+3. Foto ou PDF de quem tem Pix em aberto fica guardado e entra na fila do Claude.
+4. O Claude lê (`ver_comprovante`, `ler_comprovante`) e o Radar compara valor, recebedor, data e repetição.
+5. A leitura nunca dá baixa. Confira o extrato e toque em "Recebi".
+
 ## Backup
 
 - `deploy/backup.sh` roda às 3h40: banco e sessão do WhatsApp, criptografados, com 14 dias guardados.

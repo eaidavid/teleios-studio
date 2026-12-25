@@ -8,7 +8,7 @@ import { analyze } from './analysis';
 import { makeLead, seedBots, seedCampaigns, seedConversations, seedLeads, seedSettings } from './seed';
 
 const KEY = 'teleios-radar-v4';
-const NOVOS = { retornos: [], ligacoes: [], propostas: [], cobrancas: [], clientes: [], presentes: [], robos: {}, orfas: [], backup: null, outbox: [] };
+const NOVOS = { retornos: [], ligacoes: [], propostas: [], cobrancas: [], comprovantes: [], clientes: [], presentes: [], robos: {}, orfas: [], backup: null, outbox: [] };
 
 function fresh() {
   const leads = seedLeads().map((l, i) => (i < 40 ? { ...l, analysis: analyze(l) } : l));

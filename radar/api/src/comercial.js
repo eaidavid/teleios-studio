@@ -7,6 +7,7 @@ import { ehEquipe } from './equipe.js';
 import { completeInstagram } from './instagram.js';
 import { evidence } from '../../web/src/data/intelligence.js';
 import { enqueue, primeiraMensagem, registrarEnvio, retomarEnvios, sendNow, waStatus } from './whatsapp.js';
+import { listarComprovantes } from './comprovantes.js';
 import { agendar, cancelar, concluir, retornoRow } from './retornos.js';
 import { pixCopiaECola } from './pix.js';
 import { asaasLigado, avisoValido, cancelarCobrancaAsaas, clienteAsaas, cobrancaAsaas, encerrarMensalidadeAsaas, lerCobranca, mensalidadeAsaas } from './asaas.js';
@@ -29,19 +30,20 @@ const clienteRow = (r) => ({ lead: r.lead_id, feitos: r.feitos, inicio: dia(r.in
 
 /* Tudo que o painel precisa, junto com o estado geral */
 export async function estadoComercial() {
-  const [ret, lig, prop, cob, cli, pres] = await Promise.all([
+  const [ret, lig, prop, cob, cli, pres, comprovantes] = await Promise.all([
     q("select * from retornos where status = 'pending' order by due_at limit 1000"),
     q("select id, lead_id, resultado, nota, at from ligacoes order by at desc limit 1000"),
     q('select * from propostas order by id desc limit 500'),
     q("select * from cobrancas where status <> 'cancelada' order by vence, id limit 1000"),
     q('select c.*, k.slug contrato_slug from clientes c left join contratos k on k.id = c.contrato_id order by c.created_at desc'),
     q("select p.lead_id, p.slug, p.visitas_equipe, p.updated_at, p.eventos from presentes p"),
+    listarComprovantes(),
   ]);
   return {
     retornos: ret.rows.map(retornoRow),
     ligacoes: lig.rows.map((r) => ({ id: Number(r.id), lead: r.lead_id, resultado: r.resultado, nota: r.nota, at: new Date(r.at).getTime() })),
     propostas: prop.rows.map(propostaRow), cobrancas: cob.rows.map(cobrancaRow), clientes: cli.rows.map(clienteRow),
-    presentes: pres.rows.map(presenteRow), asaas: asaasLigado(),
+    presentes: pres.rows.map(presenteRow), asaas: asaasLigado(), comprovantes,
   };
 }
 export function presenteRow(r) {

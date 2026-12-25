@@ -2,7 +2,7 @@
 // No chat do Claude (com o conector do Radar), diga: "faz os pedidos do Radar".
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Copy, Gift, LayoutTemplate, Radar, ScanSearch, Sparkles, X } from 'lucide-react';
+import { Check, Copy, Gift, LayoutTemplate, Radar, ReceiptText, ScanSearch, Sparkles, X } from 'lucide-react';
 import { actions, useStore } from '../data/store';
 import { ago, ease, toast } from './ui';
 
@@ -11,6 +11,7 @@ const KIND = {
   presente: { icon: Gift, label: 'Presente', color: '#B07A4A' },
   previa: { icon: LayoutTemplate, label: 'Site-prévia', color: 'var(--violet)' },
   analise: { icon: ScanSearch, label: 'Análise', color: 'var(--tech)' },
+  comprovante: { icon: ReceiptText, label: 'Comprovante', color: 'var(--green)' },
   busca: { icon: Radar, label: 'Busca', color: 'var(--green)' },
 };
 export const copyPhrase = () => navigator.clipboard?.writeText(PHRASE).then(() => toast('Frase copiada. Cole no chat do Claude.'), () => toast(`Diga ao Claude: "${PHRASE}"`));
