@@ -1,6 +1,14 @@
 // Contratos compartilhados. Sem rede, IA, segredos ou dependências de navegador.
 export const DATA_STATES = ['verified', 'inferred', 'not_found', 'outdated', 'inconclusive'];
-export const SCORE_VERSION = 'teleios-2.0.1';
+export const SCORE_VERSION = 'teleios-2.1.0';
+/* Teto da oportunidade: pouca avaliação não prova que o serviço é bom, e nota baixa é problema de atendimento. */
+export function scoreCeiling(lead = {}) {
+  const rating = Number(lead.rating) || 0, reviews = Number(lead.reviews) || 0;
+  if (rating > 0 && rating < 4.3) return { max: 40, reason: 'Nota do Google abaixo de 4,3: no máximo 40.' };
+  if (reviews < 15) return { max: 50, reason: 'Menos de 15 avaliações no Google: no máximo 50.' };
+  return null;
+}
+export function capOpportunity(value, lead) { if (value == null) return value; const c = scoreCeiling(lead); return c ? Math.min(value, c.max) : value; }
 export const DEFAULT_WEIGHTS = { need: .35, fit: .30, capacity: .20, contact: .15 };
 export const fold = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export const digits = (v) => String(v ?? '').replace(/\D/g, '');
@@ -119,11 +127,12 @@ export function calculateScore(lead, intelligence = lead.intelligence || {}, con
   }
   dimensions.maturity = dimensions.presence;
   const known = Object.keys(weights).filter((k) => dimensions[k] !== null), knownWeight = known.reduce((s, k) => s + weights[k], 0);
-  const overall = knownWeight >= .35 ? clamp(known.reduce((s, k) => s + dimensions[k] * weights[k], 0) / knownWeight) : null;
+  const raw = knownWeight >= .35 ? clamp(known.reduce((s, k) => s + dimensions[k] * weights[k], 0) / knownWeight) : null;
+  const overall = capOpportunity(raw, lead), ceiling = raw != null && overall < raw ? scoreCeiling(lead) : null;
   const totalWeight = Object.values(weights).reduce((s, w) => s + w, 0);
   const fs = Object.values(fields), confidence = fs.length ? clamp(fs.reduce((s, f) => s + (f.status === 'verified' ? f.confidence : f.status === 'inferred' ? .3 * f.confidence : 0), 0) / fs.length * 100) : 0;
   const thresholds = config.thresholds || [80, 65, 45];
-  return { version: SCORE_VERSION, configVersion: config.version || 1, at: Date.now(), weights, thresholds, overall, dimensions, confidence, coverage: clamp(knownWeight / totalWeight * 100), provisional: knownWeight < totalWeight,
+  return { version: SCORE_VERSION, configVersion: config.version || 1, at: Date.now(), weights, thresholds, overall, raw, ceiling: ceiling?.reason || null, dimensions, confidence, coverage: clamp(knownWeight / totalWeight * 100), provisional: knownWeight < totalWeight,
     priority: overall == null ? 'Dados insuficientes' : overall >= thresholds[0] ? 'Muito alta' : overall >= thresholds[1] ? 'Alta' : overall >= thresholds[2] ? 'Moderada' : 'Baixa', criteria,
     explanation: 'Somente critérios conhecidos entram na média ponderada. Ausências não viram falhas; confiança e cobertura aparecem separadamente. Capacidade é uma hipótese, não condição financeira.' };
 }

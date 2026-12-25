@@ -5,6 +5,8 @@ umask 077
 cd "$(dirname "$0")/.."
 DC=(docker compose -p teleios-radar -f docker-compose.yml)
 [[ ! -f docker-compose.vps.yml ]] || DC+=(-f docker-compose.vps.yml)
+bash deploy/preparar.sh || echo 'Aviso: a preparação (endereço público e backup) não terminou. O Radar segue sem ela.'
+[[ ! -f docker-compose.publico.yml ]] || DC+=(-f docker-compose.publico.yml)
 docker info >/dev/null
 [[ -f .env ]] || { echo 'Falta o .env existente do Radar. Não gere outras credenciais.'; exit 1; }
 BACKUP="/data/backups/teleios-radar/$(date -u +%Y%m%dT%H%M%SZ)"
@@ -45,5 +47,7 @@ for attempt in $(seq 1 40); do
 done
 [[ "${OK:-0}" == 1 ]]
 "${DC[@]}" logs --no-color --since 3m radar > "$BACKUP/startup.log"
-"${DC[@]}" exec -T radar node --input-type=module -e 'import {q,pool} from "./api/src/db.js";try{const r=await q("select version from schema_migrations where version=$1",["002-intelligence"]);if(!r.rows.length)process.exitCode=1;}finally{await pool.end();}'
-echo 'Radar 2.0: health e migration confirmados. Faça o smoke de diagnóstico e MCP antes de concluir a publicação.'
+"${DC[@]}" exec -T radar node --input-type=module -e 'import {q,pool} from "./api/src/db.js";try{const r=await q("select version from schema_migrations where version=any($1)",[["002-intelligence","003-vfinal"]]);if(r.rows.length!==2)process.exitCode=1;}finally{await pool.end();}'
+trap - ERR
+bash deploy/preparar.sh conferir || true
+echo 'Radar: health e migrations confirmados. Faça o smoke de diagnóstico e MCP antes de concluir a publicação.'

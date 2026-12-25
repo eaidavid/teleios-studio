@@ -1,9 +1,12 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Bot, Columns3, Home, LayoutTemplate, LogOut, Map as MapIcon, Menu, MessagesSquare, Plus, Search, Settings, Target, Users,
+  Bot, Columns3, Handshake, Home, LayoutTemplate, LogOut, Map as MapIcon, Menu, MessagesSquare, PhoneCall, Plus, Search, Settings, Target, Users,
 } from 'lucide-react';
-import { Logo, Toasts, ease, toast } from './components/ui';
+import { Confirmacao, Logo, Toasts, ease, toast } from './components/ui';
+import { esperando } from './data/comercial';
+import LigarAgora, { listaDoDia } from './pages/Ligar';
+import Clientes from './pages/Clientes';
 import Login from './pages/Login';
 import CommandPalette from './components/CommandPalette';
 import NumberHealth from './components/NumberHealth';
@@ -24,9 +27,11 @@ import { boot, logout, useStore } from './data/store';
 const NAV = [
   { group: 'Comercial', items: [
     { id: 'hoje', label: 'Hoje', icon: Home, el: Hoje },
+    { id: 'ligar', label: 'Ligar agora', icon: PhoneCall, el: LigarAgora, conta: 'ligar' },
     { id: 'conversas', label: 'Conversas', icon: MessagesSquare, el: Conversas, badge: true },
     { id: 'leads', label: 'Leads', icon: Users, el: Leads },
     { id: 'funil', label: 'Funil', icon: Columns3, el: Funil },
+    { id: 'clientes', label: 'Clientes', icon: Handshake, el: Clientes },
     { id: 'territorio', label: 'Território', icon: MapIcon, el: Territorio },
   ] },
   { group: 'Prospecção', items: [
@@ -66,7 +71,7 @@ export default function App() {
     return () => removeEventListener('radar-error', f);
   }, []);
   if (session.mode === 'loading') return <div className="boot"><Logo /></div>;
-  if (session.mode === 'login') return <><Login /><Toasts /></>;
+  if (session.mode === 'login' || /^#senha-/.test(location.hash)) return <><Login /><Toasts /></>;
   return <Shell session={session} />;
 }
 
@@ -78,7 +83,9 @@ function Shell({ session }) {
   const [menu, setMenu] = useState(false);
   const control = useStore((s) => s.control);
   const conversations = useStore((s) => s.conversations);
-  const hot = useMemo(() => Object.keys(conversations).filter((id) => control[id] === 'bot' && conversations[id].at(-1)?.t === 'in').length, [control, conversations]);
+  const hot = useMemo(() => Object.keys(conversations).filter((id) => esperando(conversations[id], control[id])).length, [control, conversations]);
+  const leads = useStore((s) => s.leads), retornos = useStore((s) => s.retornos), ligacoes = useStore((s) => s.ligacoes), presentes = useStore((s) => s.presentes);
+  const combinados = useMemo(() => listaDoDia({ leads, retornos, ligacoes, presentes }).filter((x) => x.p < 2).length, [leads, retornos, ligacoes, presentes]);
 
   useEffect(() => {
     const f = (e) => {
@@ -101,10 +108,11 @@ function Shell({ session }) {
           {NAV.map((g) => (
             <nav key={g.group} className="nav-group" aria-label={g.group}>
               <div className="nav-title">{g.group}</div>
-              {g.items.map(({ id, label, icon: Icon, badge, beta }) => (
+              {g.items.map(({ id, label, icon: Icon, badge, beta, conta }) => (
                 <a key={id} href={`#${id}`} className={`nav-link ${navView === id ? 'active' : ''}`} aria-current={navView === id ? 'page' : undefined}>
                   {navView === id && <motion.span layoutId="nav-pill" className="nav-pill" transition={{ duration: 0.4, ease }} />}
                   <Icon size={18} strokeWidth={1.8} />{label}
+                  {conta && combinados > 0 && <span className="badge">{combinados}</span>}
                   {badge && hot > 0 && <span className="badge">{hot}</span>}
                   {beta && <span className="pill violet" style={{ marginLeft: 'auto', height: 18, fontSize: 10 }}>Beta</span>}
                 </a>
@@ -138,6 +146,7 @@ function Shell({ session }) {
       <LeadDrawer id={lead} onClose={() => setLead(null)} />
       <LeadForm value={form} onClose={() => setForm(null)} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} nav={ALL.filter((x) => x.label)} />
+      <Confirmacao />
       <Toasts />
     </Ctx.Provider>
   );

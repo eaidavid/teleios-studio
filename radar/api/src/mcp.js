@@ -6,18 +6,21 @@ import { registerIntelligenceTools } from './intelligence/mcp.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { seedBots } from '../../web/src/data/seed.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { q, leadRow, siteRow, requestRow, completeRequests } from './db.js';
 import { hunt, huntStatus, cleanName } from './cacador.js';
+import { botOn, getBots, getSettings } from './settings.js';
+import { perder } from './comercial.js';
+import { MOTIVOS } from '../../web/src/data/comercial.js';
+import { capOpportunity } from '../../web/src/data/intelligence.js';
+import { ICON, fotosDoPresente } from './templates/presente.js';
 import { completeInstagram } from './instagram.js';
-import { enqueue, waStatus } from './whatsapp.js';
+import { enqueue, primeiraMensagem, waStatus } from './whatsapp.js';
 import { kvGet, kvSet } from './db.js';
-import { seedSettings as defaults } from '../../web/src/data/seed.js';
 import { CATEGORIES } from '../../web/src/data/seed.js';
-import { getLead, patchLead, upsertSite, previewUrl, logActivity, mergeBots } from './routes.js';
+import { getLead, patchLead, upsertSite, previewUrl, logActivity } from './routes.js';
 import { STAGES } from '../../web/src/data/seed.js';
 import { BLOCKS, HEROES, FOOTERS, FONTS, RADIUS, ANIMS, TEXTS, STYLES, MOTIONS, GOALS, generateDesign } from '../../web/src/sites/generator.js';
 import { derivePalettes } from '../../web/src/sites/colors.js';
@@ -47,9 +50,8 @@ function buildServer() {
     description: 'LEIA ANTES (e siga à risca) de criar prévia — é o manual do robô Webdesigner, com método, tipografia, cor, layouts, coreografia, textos, playbooks por segmento, snippets e rubrica de qualidade — ou (tipo "previa"), escrever mensagem ("mensagem") ou analisar ("analise"). Traz o padrão de qualidade da Agência Teleios, as instruções que o David escreveu para cada robô no Radar e, para prévias, o kit de animações. Siga à risca.',
     inputSchema: { tipo: z.enum(['previa', 'mensagem', 'analise']) },
   }, async ({ tipo }) => {
-    const bots = mergeBots(await kvGet('bots', seedBots));
-    const bot = bots.find((b) => b.id === GUIDE_BOT[tipo]);
-    const extra = [bot?.instructions, ...(bot?.rules || [])].filter(Boolean);
+    const bot = (await getBots()).find((b) => b.id === GUIDE_BOT[tipo]);
+    const extra = [bot?.instructions, ...(bot?.suasRegras || [])].filter(Boolean);
     const parts = [readDoc(GUIDE_FILE[tipo])];
     if (tipo === 'previa') {
       const { readdirSync } = await import('node:fs');
@@ -66,7 +68,7 @@ function buildServer() {
     description: 'Lista empresas do funil do Radar. Filtre por texto, etapa, categoria ou cidade. Use para achar o lead antes de analisar ou criar uma prévia.',
     inputSchema: {
       busca: z.string().optional().describe('Parte do nome, categoria ou bairro'),
-      etapa: z.enum(STAGE_IDS).optional().describe('found=encontradas, sent=abordadas, reply=responderam, qual=qualificadas, prop=proposta, won=ganhas'),
+      etapa: z.enum(STAGE_IDS).optional().describe('found=encontradas, gift=presente pronto, sent=abordadas, accepted=aceitou, opened=abriu, reply=responderam, qual=qualificadas, prop=proposta, won=ganhas, lost=perdidas'),
       categoria: z.string().optional(),
       cidade: z.string().optional(),
       sem_previa: z.boolean().optional().describe('Só leads que ainda não têm site-prévia'),
@@ -112,7 +114,7 @@ function buildServer() {
     const l = await getLead(id);
     if (!l) return fail(`Lead ${id} não existe.`);
     const a = { ...(l.analysis || {}), by: 'claude', at: Date.now() };
-    if (oportunidade != null) a.opportunity = oportunidade;
+    if (oportunidade != null) a.opportunity = capOpportunity(oportunidade, l);
     if (resumo) a.summary = resumo;
     if (lacunas) a.gaps = lacunas;
     if (angulo) a.angle = angulo;
@@ -125,9 +127,14 @@ function buildServer() {
   });
 
   server.registerTool('mover_etapa', {
-    description: 'Move o lead para outra etapa do funil.',
-    inputSchema: { id: z.number().int(), etapa: z.enum(STAGE_IDS) },
-  }, async ({ id, etapa }) => (await patchLead(id, { stage: etapa, lastContactAt: Date.now() })) ? text('Etapa atualizada.') : fail('Lead não existe.'));
+    description: 'Move o lead para outra etapa do funil. Para "lost" (Perdidas), o motivo é obrigatório.',
+    inputSchema: { id: z.number().int(), etapa: z.enum(STAGE_IDS), motivo: z.enum(MOTIVOS.map((m) => m.id)).optional().describe('Só para lost') },
+  }, async ({ id, etapa, motivo }) => {
+    if (!(await getLead(id))) return fail('Lead não existe.');
+    if (etapa === 'lost') { try { await perder(id, motivo); return text('Marcado como perdido.'); } catch (e) { return fail(e.message); } }
+    await patchLead(id, { stage: etapa });
+    return text('Etapa atualizada.');
+  });
 
   server.registerTool('achar_instagram', {
     description: 'Procura o Instagram de leads que estão sem: primeiro no perfil do Google Maps e no site, depois numa pesquisa na web que confere se o @ bate com o nome. Sem lead_id, roda nos leads sem Instagram (até "limite"). O que vier da pesquisa fica marcado como instagramFonte "busca": confira antes de usar.',
@@ -148,13 +155,11 @@ function buildServer() {
 
   const presenteSchema = {
     lead_id: z.number().int(),
-    titulo: z.string().optional().describe('Padrão: "Fizemos isso para a <marca>. É de graça, e é de vocês."'),
-    introFrase: z.string().optional().describe('Frase do suspense. Padrão: "Alguém parou para olhar a <marca> com calma."'),
-    figura: z.enum(['sofa', 'vitrine']).optional().describe('Desenho do topo; vitrine serve para qualquer negócio'),
-    fita: z.string().optional().describe('Texto curto na fita acima do desenho, ex.: "na medida da sua sala"'),
+    perfilAtual: z.object({ nome: z.string().optional(), bio: z.string().optional(), seguidores: z.string().optional(), posts: z.string().optional() }).optional().describe('O perfil do Instagram como está hoje, copiado de verdade. Sem isso, o "antes" aparece neutro; nunca invente'),
+    fotos: z.array(z.string().url()).optional().describe('Fotos reais da loja que não estão no lead (https)'),
     paleta: z.object({ fundo: z.string(), tinta: z.string(), destaque: z.string() }).optional().describe('Hex. Padrão: cores do lead'),
     bio: z.object({ nome: z.string().describe('Campo Nome do Instagram, com a palavra que o cliente pesquisa'), texto: z.string().max(150), explicacao: z.string().describe('Por que essa bio; aceita **negrito**') }),
-    destaques: z.array(z.object({ titulo: z.string(), sub: z.string(), icone: z.enum(['sofa', 'caminhao', 'estrela', 'conversa', 'camera', 'coracao', 'etiqueta', 'relogio', 'local', 'antes']), imagem: z.string().optional() })).min(3).max(6),
+    destaques: z.array(z.object({ titulo: z.string(), sub: z.string(), icone: z.enum(Object.keys(ICON)), imagem: z.string().optional() })).min(3).max(6),
     posts: z.array(z.object({
       tipo: z.enum(['passos', 'avaliacao', 'citacao']), nome: z.string(), porque: z.string(), rotulo: z.string().optional(), titulo: z.string().optional(),
       passos: z.array(z.string()).optional(), rodape: z.string().optional(), citacao: z.string().optional(), autor: z.string().optional(), imagem: z.string().optional().describe('Arte pronta (Photoshop): substitui a versão tipográfica'),
@@ -166,12 +171,14 @@ function buildServer() {
     description: [
       'Cria (ou atualiza) a página do presente de um lead: bio nova, capas de destaque, posts fixados, ideias de Reels e, no fim, os pontos que a agência resolve.',
       'Antes: ver_lead. Só fatos reais: citações saem das avaliações do Google (reviewSamples), sem inventar prazo, preço ou serviço.',
+      'A página é um celular com o perfil virando outro, em cima das FOTOS REAIS do lead: títulos de post com até 8 palavras, passos com até 6, melhorias com 1 frase. Sem foto boa, não mande o presente.',
       'Devolve o link público (/presente/<slug>), que conta aberturas e move o lead para "Abriu o presente". O lead vai para a etapa "Presente pronto".',
     ].join(' '),
     inputSchema: presenteSchema,
   }, async (args) => {
     const l = await getLead(args.lead_id);
     if (!l) return fail('Lead não existe.');
+    if (!(await botOn('presente'))) return fail('O robô Presente está pausado no Radar.');
     const marca = l.brandName || cleanName(l.name);
     const cores = l.brand?.colors?.length >= 3 ? l.brand.colors : l.palette || [];
     const { lead_id, ...conteudo } = args;
@@ -196,7 +203,9 @@ function buildServer() {
     if (l.stage === 'found') patch.stage = 'gift';
     await patchLead(lead_id, patch);
     await logActivity('presente', `presente da ${marca} pronto`).catch(() => {});
-    return text({ ok: true, link: url, proximo_passo: 'Mande a 1ª mensagem SEM o link (pergunte se pode mandar). Quando responder "pode", mande o link.' });
+    await completeRequests('presente', lead_id, { link: url });
+    const nFotos = fotosDoPresente(dados, l).reais.length;
+    return text({ ok: true, link: url, fotos_reais: nFotos, aviso: nFotos < 3 ? 'Poucas fotos reais. Peça ao David fotos da loja e chame de novo com "fotos" antes de mandar.' : undefined, proximo_passo: 'Mande a 1ª mensagem SEM o link (pergunte se pode mandar). Quando responder "pode", mande o link.' });
   });
 
   server.registerTool('ver_presentes', {
@@ -268,6 +277,7 @@ function buildServer() {
   }, async (args) => {
     const l = await getLead(args.lead_id);
     if (!l) return fail(`Lead ${args.lead_id} não existe.`);
+    if (!(await botOn('construtor'))) return fail('O Webdesigner está pausado no Radar.');
     const { lead_id, ...spec } = args;
     const lp = await ensurePhotos(l, patchLead);
     let html;
@@ -372,24 +382,28 @@ function buildServer() {
 
   server.registerTool('preparar_mensagem', {
     description: [
-      'Prepara a PRIMEIRA mensagem de WhatsApp para um lead (use depois de criar a prévia; inclua o link dela). ANTES: chame guia_de_criacao({tipo:"mensagem"}).',
+      'Prepara a PRIMEIRA mensagem de WhatsApp para um lead, SEM link. Deixe "texto" vazio para usar a mensagem do plano, alternando as versões A e B e guardando qual foi. ANTES: chame guia_de_criacao({tipo:"mensagem"}).',
       'Por padrão vai para "Aprovar antes de enviar" no Radar; se o usuário ligou o envio direto em Configurações, entra direto na fila de envio,',
-      'que respeita limite diário, intervalo aleatório e horário comercial. Escreva curto (até ~4 linhas), pessoal, citando um fato real do negócio,',
-      'sem parecer propaganda, terminando com uma pergunta simples. Nunca envie para lead bloqueado.',
+      'que respeita limite diário, intervalo aleatório e horário comercial. Se não responderem, o Radar manda sozinho o 2º contato no dia 2 e o último no dia 5. Nunca envie para lead bloqueado.',
     ].join(' '),
-    inputSchema: { lead_id: z.number().int(), texto: z.string().min(10).max(1200) },
+    inputSchema: { lead_id: z.number().int(), texto: z.string().min(10).max(600).optional() },
   }, async ({ lead_id, texto }) => {
     const l = await getLead(lead_id);
     if (!l) return fail('Lead não existe.');
     if (l.blocked) return fail(`Não preparei: ${l.blocked}.`);
     if (!l.phone) return fail('Lead sem telefone.');
-    const settings = await kvGet('settings', defaults);
+    if (!(await botOn('redator'))) return fail('O Redator está pausado no Radar.');
+    if (/https?:\/\//.test(texto || '')) return fail('A 1ª mensagem vai sem link. O link do presente só vai depois do "pode".');
+    const padrao = await primeiraMensagem(l);
+    const versao = texto ? null : padrao.versao;
+    texto ||= padrao.texto;
+    const settings = await getSettings();
     const direct = settings.messages?.autoSend === true;
     if (direct) {
-      await enqueue(lead_id, texto, 'Claude');
+      await enqueue(lead_id, texto, 'Claude', { modelo: 'primeira', versao });
     } else {
       const list = await kvGet('approvals', []);
-      await kvSet('approvals', [...list.filter((a) => a.lead !== lead_id), { lead: lead_id, text: texto, by: 'Claude', at: Date.now() }]);
+      await kvSet('approvals', [...list.filter((a) => a.lead !== lead_id), { lead: lead_id, text: texto, by: 'Claude', modelo: 'primeira', versao, at: Date.now() }]);
     }
     await logActivity('redator', `Claude escreveu a mensagem para ${l.name}`);
     const st = waStatus();
@@ -402,8 +416,9 @@ function buildServer() {
       'Lista os pedidos pendentes que ele deixou no Radar. Tipos:',
       '"analise" (analise o lead com ver_lead e grave com salvar_analise),',
       '"previa" (leia guia_de_criacao + ver_lead e monte o site com montar_site; se payload.ajuste, pegue a versão atual com ver_site e aplique payload.observacoes),',
+      '"presente" (leia ver_lead e crie com criar_presente; o link volta sozinho para a ficha),',
       '"busca" (pedido em texto livre da Reunião da manhã: interprete, use criar_campanha com buscar_agora=true e depois concluir_pedido).',
-      'Análise e prévia são marcadas como feitas automaticamente; busca, use concluir_pedido. No fim, devolva um resumo com os links.',
+      'Análise, prévia e presente são marcados como feitos automaticamente; busca, use concluir_pedido. No fim, devolva um resumo com os links.',
     ].join(' '),
     inputSchema: {},
   }, async () => {

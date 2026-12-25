@@ -1,6 +1,5 @@
 // Números reais de cada robô, calculados do estado (no geral ou de uma campanha).
 const REPLIED = ['reply', 'qual', 'prop', 'won'];
-const DAY = 864e5;
 
 export function pipeline(state, campaignId) {
   const leads = campaignId ? state.leads.filter((l) => l.campaign === campaignId) : state.leads;
@@ -9,9 +8,9 @@ export function pipeline(state, campaignId) {
   const outbox = (state.outbox || []).filter((o) => ids.has(o.lead));
   const approvals = (state.approvals || []).filter((a) => ids.has(a.lead));
   const sites = (state.sites || []).filter((s) => ids.has(s.lead));
-  const contacted = leads.filter((l) => l.stage !== 'found' || l.lastContactAt);
-  const replied = leads.filter((l) => REPLIED.includes(l.stage));
-  const waitingFollow = leads.filter((l) => l.stage === 'sent' && l.lastContactAt && Date.now() - l.lastContactAt > 2 * DAY);
+  const contacted = leads.filter((l) => l.lastContactAt);
+  const replied = leads.filter((l) => l.lastReplyAt || REPLIED.includes(l.stage));
+  const waitingFollow = (state.retornos || []).filter((r) => r.auto && ids.has(r.lead));
   return {
     leads,
     found: leads.length,
@@ -19,6 +18,7 @@ export function pipeline(state, campaignId) {
     analyzed: leads.filter((l) => l.analysis).length,
     analyzedByClaude: leads.filter((l) => l.analysis?.by === 'claude').length,
     previews: sites.length,
+    gifts: leads.filter((l) => l.presente).length,
     toApprove: approvals.length,
     queued: outbox.filter((o) => o.status === 'pending').length,
     sent: contacted.length,
@@ -35,9 +35,10 @@ export function botLine(id, p) {
   switch (id) {
     case 'cacador': return p.found ? `${p.found} empresas no funil · ${p.foundToday} hoje` : 'Nenhuma empresa ainda';
     case 'analista': return `${p.analyzed} analisadas${p.analyzedByClaude ? ` · ${p.analyzedByClaude} pelo Claude` : ''} · ${p.previews} prévias`;
+    case 'presente': return `${p.gifts} ${p.gifts === 1 ? 'presente criado' : 'presentes criados'}`;
     case 'construtor': return `${p.previews} prévias criadas · ${p.found - p.previews > 0 ? p.found - p.previews : 0} sem prévia`;
     case 'redator': return `${p.toApprove} para aprovar · ${p.queued} na fila de envio`;
-    case 'followup': return p.waitingFollow ? `${p.waitingFollow} sem resposta há 2+ dias` : 'Ninguém esperando follow-up';
+    case 'followup': return p.waitingFollow ? `${p.waitingFollow} ${p.waitingFollow === 1 ? 'retorno programado' : 'retornos programados'}` : 'Nenhum retorno programado';
     case 'triagem': return `${p.replied} responderam${p.blocked ? ` · ${p.blocked} pediram para parar` : ''}`;
     default: return '';
   }

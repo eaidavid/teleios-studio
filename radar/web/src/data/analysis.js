@@ -1,11 +1,11 @@
 // Adaptador do formato anterior. A inteligência 2.0 distingue ausência e evidência.
-import { calculateScore, nicheFor } from './intelligence.js';
+import { calculateScore, capOpportunity, nicheFor } from './intelligence.js';
 
 export function analyze(lead) {
   const intelligence = lead.intelligence || {}, score = intelligence.score || calculateScore(lead, intelligence);
   const recommendations = intelligence.recommendations || [], known = score.overall != null;
   return {
-    at: Date.now(), by: 'regras', opportunity: score.overall, strength: score.dimensions.capacity,
+    at: Date.now(), by: 'regras', opportunity: capOpportunity(score.overall, lead), strength: score.dimensions.capacity,
     parts: { site: score.dimensions.need, social: null, reputation: score.dimensions.reputation == null ? null : 100 - score.dimensions.reputation, ads: null },
     summary: known ? `Pontuação ${score.overall}/100 com ${score.coverage}% dos critérios disponíveis. ${recommendations.length} ponto(s) fundamentado(s) para revisar.` : 'Dados insuficientes para pontuar. Investigue a empresa para verificar as fontes antes de propor um serviço.',
     gaps: recommendations.map((r) => ({ area: 'Evidência', severity: r.priority === 'alta' ? 'alta' : 'media', title: r.title, detail: `${r.evidence} ${r.recommendation}` })),

@@ -104,11 +104,12 @@ export async function migrate() {
     await client.query('begin');
     await client.query('select pg_advisory_xact_lock(728190)');
     await client.query('create table if not exists schema_migrations(version text primary key, applied_at timestamptz not null default now())');
-    const version = '002-intelligence';
-    const applied = await client.query('select 1 from schema_migrations where version=$1', [version]);
-    if (!applied.rows.length) {
-      if (process.env.NODE_ENV === 'production' && process.env.RADAR2_BACKUP_CONFIRMED !== '1') throw Error('Radar 2.0: faça backup e confirme RADAR2_BACKUP_CONFIRMED=1 antes da primeira migration.');
-      await client.query(await readFile(new URL('./migrations/002-intelligence.sql', import.meta.url), 'utf8'));
+    // A 003 só acrescenta tabelas e colunas; por isso não pede a confirmação de backup da 002.
+    for (const { version, needsBackup } of [{ version: '002-intelligence', needsBackup: true }, { version: '003-vfinal' }]) {
+      const applied = await client.query('select 1 from schema_migrations where version=$1', [version]);
+      if (applied.rows.length) continue;
+      if (needsBackup && process.env.NODE_ENV === 'production' && process.env.RADAR2_BACKUP_CONFIRMED !== '1') throw Error('Radar 2.0: faça backup e confirme RADAR2_BACKUP_CONFIRMED=1 antes da primeira migration.');
+      await client.query(await readFile(new URL(`./migrations/${version}.sql`, import.meta.url), 'utf8'));
       await client.query('insert into schema_migrations(version) values($1)', [version]);
     }
     await client.query('commit');
@@ -133,4 +134,21 @@ export const requestRow = (r) => ({ id: r.id, kind: r.kind, lead: r.lead_id, pay
 /* Fecha os pedidos pendentes de um tipo para um lead (ex.: prévia criada) */
 export async function completeRequests(kind, lead, result) {
   await q("update requests set status = 'done', result = $3, done_at = now() where kind = $1 and lead_id = $2 and status = 'pending'", [kind, lead, result || {}]);
+}
+
+/* Executa tudo ou nada */
+export async function tx(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    const out = await fn((text, params) => client.query(text, params));
+    await client.query('commit');
+    return out;
+  } catch (error) { await client.query('rollback'); throw error; } finally { client.release(); }
+}
+
+/* Erros do servidor numa tela simples (Configurações → Erros), sem depender do Coolify */
+export async function registrarErro(onde, err) {
+  console.error(onde, err);
+  await q('insert into erros(onde, mensagem) values ($1, $2)', [String(onde).slice(0, 200), String(err?.message || err).slice(0, 500)]).catch(() => {});
 }

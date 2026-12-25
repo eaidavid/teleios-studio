@@ -1,17 +1,21 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Globe, Instagram, LayoutGrid, List, MapPin, MessageCircle, Minus, Pencil, Plus, Search, SlidersHorizontal, Tag, Trash2, Users, X,
+  ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Filter, Gift, Globe, Instagram, LayoutGrid, List, MapPin, MessageCircle, Minus, Pencil, Plus, Search, SlidersHorizontal, Tag, Trash2, Users, X,
 } from 'lucide-react';
 import { actions, exportCsv, useStore } from '../data/store';
 import { CATEGORIES, STAGES } from '../data/seed';
 import { useApp } from '../App';
 import { Avatar, Empty, Popover, ScoreRing, StageChip, ago, ease, toast } from '../components/ui';
 import { AskClaude } from '../components/ClaudeQueue';
-import { leadMatches, opportunity, temperature } from '../data/leadView';
+import { fotoDe, leadMatches, opportunity, temperature } from '../data/leadView';
+import { Ligar, Mensagem, Perder } from '../components/Venda';
+import { notaBR, prontoParaPresente } from '../data/comercial';
 import { webUrl } from '../data/intelligence';
 
 const PRESENCE = [
+  { id: 'pronto', label: 'Pronto para presente' },
+  { id: 'fora', label: 'Fora do nicho' },
   { id: 'nosite', label: 'Site não localizado' },
   { id: 'noig', label: 'Instagram não localizado' },
   { id: 'igstop', label: 'Instagram parado (30+ dias)' },
@@ -59,6 +63,9 @@ export default function Leads() {
   const [sort, setSort] = useState({ key: 'score', dir: -1 });
   const [sel, setSel] = useState([]);
   const [page, setPage] = useState(0);
+  const [filtros, setFiltros] = useState(false), [msg, setMsg] = useState(null), [perder, setPerder] = useState(null);
+  useEffect(() => { if (app.param === 'pronto') { setPres(['pronto']); setPage(0); } else if (STAGES.some((s) => s.id === app.param)) { setStages([app.param]); setPage(0); } }, [app.param]);
+  const prontos = useMemo(() => leads.filter(prontoParaPresente).length, [leads]);
 
   const score = (l) => opportunity(l) ?? -1;
   const rows = useMemo(() => {
@@ -97,7 +104,7 @@ export default function Leads() {
   return (
     <div className="page">
       <div className="page-h">
-        <div><h1><strong>Leads</strong> <em>{rows.length}</em></h1><p>Todas as empresas que o Caçador encontrou ou que você cadastrou.</p></div>
+        <div><h1><strong>Leads</strong> <em>{rows.length}</em></h1><p>As empresas que o Caçador achou ou que você cadastrou.</p></div>
         <div className="page-actions">
           <button type="button" className="btn btn-ghost" onClick={exportNow}><Download size={15} />Exportar CSV</button>
           <button type="button" className="btn btn-primary" onClick={() => app.newLead({})}><Plus size={15} />Novo lead</button>
@@ -106,7 +113,9 @@ export default function Leads() {
 
       <div className="toolbar">
         <label className="search"><Search size={16} /><input value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} placeholder="Buscar por nome, contato, bairro…" aria-label="Buscar leads" />{q && <button type="button" className="btn-icon sm" style={{ border: 0 }} onClick={() => setQ('')} aria-label="Limpar busca"><X size={14} /></button>}</label>
-        <div className="filters-row">
+        <button type="button" className={`chip ${pres.includes('pronto') ? 'on' : ''}`} aria-pressed={pres.includes('pronto')} title="Nota 4,7 ou mais, 15 avaliações ou mais, Instagram achado e celular" onClick={() => { setPres(pres.includes('pronto') ? pres.filter((x) => x !== 'pronto') : [...pres, 'pronto']); setPage(0); }}><Gift size={13} />Pronto para presente · {prontos}</button>
+        <button type="button" className={`chip so-cel ${activeFilters ? 'on' : ''}`} aria-expanded={filtros} onClick={() => setFiltros(!filtros)}><SlidersHorizontal size={13} />Filtros{activeFilters ? ` · ${activeFilters}` : ''}</button>
+        <div className={`filters-row ${filtros ? 'aberto' : ''}`}>
           <MultiFilter label="Etapa" icon={<Filter size={13} />} value={stages} onChange={(v) => { setStages(v); setPage(0); }} options={STAGES.map((s) => ({ id: s.id, label: s.name, dot: s.color, count: leads.filter((l) => l.stage === s.id).length }))} />
           <MultiFilter label="Segmento" icon={<Tag size={13} />} value={cats} onChange={(v) => { setCats(v); setPage(0); }} options={Object.keys(CATEGORIES).map((c) => ({ id: c, label: c, count: leads.filter((l) => l.category === c).length }))} />
           <MultiFilter label="Cidade" icon={<MapPin size={13} />} value={cities} onChange={(v) => { setCities(v); setPage(0); }} options={[...new Set(leads.map((l) => l.city).filter(Boolean))].sort().map((city) => ({ id: city, label: city, count: leads.filter((l) => l.city === city).length }))} />
@@ -133,11 +142,11 @@ export default function Leads() {
           <>
             {layout === 'grid' ? <div className="lead-grid">{view.map((l) => { const temp = temperature(l), on = sel.includes(l.id), site = webUrl(/^https?:\/\//i.test(l.website || '') ? l.website : `https://${l.website || ''}`), ig = webUrl(/^@[a-z0-9._]{1,30}$/i.test(l.instagram || '') ? `https://www.instagram.com/${l.instagram.slice(1)}/` : l.instagram), phone = String(l.phone || '').replace(/\D/g, ''); return <article className="lead-card" key={l.id}>
               <div className="lead-card-top"><span className={`lead-heat ${temp.kind}`}>{temp.label}</span><button type="button" className={`cbx ${on ? 'on' : ''}`} aria-label={`Selecionar ${l.name}`} onClick={() => setSel(on ? sel.filter((x) => x !== l.id) : [...sel, l.id])}>{on && <Check size={12} />}</button></div>
-              <div className="lead-card-identity"><Avatar name={l.name} size="lg" /><div><h3 title={l.name}>{l.name}</h3><p>{l.category || 'Segmento não confirmado'}</p><small><MapPin size={12} />{[l.neighborhood, l.city].filter(Boolean).join(', ') || 'Localização não confirmada'}</small></div></div>
+              <div className="lead-card-identity"><Avatar name={l.name} foto={fotoDe(l)} size="lg" /><div><h3 title={l.name}>{l.name}</h3><p>{l.category || 'Segmento não confirmado'}</p><small><MapPin size={12} />{[l.neighborhood, l.city].filter(Boolean).join(', ') || 'Localização não confirmada'}</small></div></div>
               <div className="lead-card-facts"><span>{Number.isFinite(+l.rating) && l.rating ? `★ ${Number(l.rating).toFixed(1).replace('.', ',')} · ${l.reviews ?? '?'} avaliações` : 'Reputação não verificada'}</span><span>Oportunidade <b>{opportunity(l) ?? '—'}</b></span></div>
               <p className="faint">{l.intelligence?.score?.provisional ? 'Classificação provisória · dados insuficientes' : l.intelligence?.conflicts?.length ? 'Há dados conflitantes para revisar' : 'Confira as fontes antes de abordar.'}</p>
               <div className="lead-card-actions"><button type="button" className="btn btn-primary btn-sm" onClick={() => app.openLead(l.id)}>Investigar</button>{l.whatsapp && phone && <a className="btn btn-ghost btn-sm" href={`https://wa.me/${phone}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp de ${l.name}`}><MessageCircle size={14} /></a>}{site && <a className="btn btn-ghost btn-sm" href={site} target="_blank" rel="noopener noreferrer" aria-label={`Site de ${l.name}`}><Globe size={14} /></a>}{ig && <a className="btn btn-ghost btn-sm" href={ig} target="_blank" rel="noopener noreferrer" aria-label={`Instagram de ${l.name}`}><Instagram size={14} /></a>}</div>
-            </article>; })}</div> : <div className="table-wrap">
+            </article>; })}</div> : <div className="table-wrap so-pc">
               <table className="tbl">
                 <thead>
                   <tr>
@@ -153,13 +162,13 @@ export default function Leads() {
                   </tr>
                 </thead>
                 <tbody>
-                  {view.map((l, i) => {
+                  {view.map((l) => {
                     const on = sel.includes(l.id);
                     return (
-                      <motion.tr key={l.id} className={on ? 'sel' : ''} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.015 }} onClick={() => app.openLead(l.id)}>
+                      <tr key={l.id} className={on ? 'sel' : ''} onClick={() => app.openLead(l.id)}>
                         <td onClick={(e) => e.stopPropagation()}><button type="button" className={`cbx ${on ? 'on' : ''}`} aria-label={`Selecionar ${l.name}`} onClick={() => setSel(on ? sel.filter((x) => x !== l.id) : [...sel, l.id])}>{on && <Check size={12} strokeWidth={3} />}</button></td>
                         <td>
-                          <div className="name-cell"><Avatar name={l.name} /><div style={{ minWidth: 0 }}><b title={l.name}>{l.name}</b><small>{[l.category, l.contact?.split(',')[0]].filter(Boolean).join(' · ')}</small></div>
+                          <div className="name-cell"><Avatar name={l.name} foto={fotoDe(l)} /><div style={{ minWidth: 0 }}><b title={l.name}>{l.name}</b><small>{[l.category, l.contact?.split(',')[0]].filter(Boolean).join(' · ')}</small></div>
                             {(l.tags || []).map((t) => <span key={t} className="tag">{t}</span>)}
                           </div>
                         </td>
@@ -168,11 +177,11 @@ export default function Leads() {
                         <td>
                           <div className="presence">
                             <span className={l.website ? 'on' : 'off'} title={l.website || 'Sem site'}><Globe size={13} /></span>
-                            <span className={l.instagram ? (l.social?.lastPostDays > 30 ? '' : 'on') : 'off'} title={l.instagram ? `${l.instagram} · último post há ${l.social?.lastPostDays} dias` : 'Sem Instagram'}><Instagram size={13} /></span>
+                            <span className={l.instagram ? (l.social?.lastPostDays > 30 ? '' : 'on') : 'off'} title={l.instagram || 'Instagram não achado'}><Instagram size={13} /></span>
                             <span className={l.whatsapp ? 'on' : 'off'} title={l.whatsapp ? 'Tem WhatsApp' : 'Sem WhatsApp'}><MessageCircle size={13} /></span>
                           </div>
                         </td>
-                        <td className="tnum">★ {String(l.rating).replace('.', ',')} <span className="faint">({l.reviews})</span></td>
+                        <td className="tnum">{Number(l.rating) > 0 ? <>★ {notaBR(l.rating)} <span className="faint">({l.reviews})</span></> : <span className="faint">Sem nota</span>}</td>
                         <td className="muted">{l.neighborhood}</td>
                         <td className="faint">{ago(l.createdAt)}</td>
                         <td onClick={(e) => e.stopPropagation()}>
@@ -181,12 +190,17 @@ export default function Leads() {
                             <button type="button" className="btn-icon sm" aria-label={`Excluir ${l.name}`} onClick={() => del([l.id])}><Trash2 size={14} /></button>
                           </div>
                         </td>
-                      </motion.tr>
+                      </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>}
+            {layout === 'list' && <ul className="lead-cel">{view.map((l) => (
+              <li key={l.id}>
+                <button type="button" className="linha-lead" onClick={() => app.openLead(l.id)}><Avatar name={l.name} foto={fotoDe(l)} /><span><b>{l.name}</b><small>{[Number(l.rating) > 0 ? `★ ${notaBR(l.rating)} (${l.reviews})` : null, l.city].filter(Boolean).join(' · ')}</small></span>{opportunity(l) != null && <ScoreRing value={opportunity(l)} size={34} />}</button>
+                <div className="linha-bt"><Ligar lead={l} className="btn btn-ghost btn-sm" /><button type="button" className="btn btn-ghost btn-sm" disabled={!l.phone || !!l.blocked} onClick={() => setMsg(l)}><MessageCircle size={14} />WhatsApp</button></div>
+              </li>))}</ul>}
             <div className="pager">
               <span className="tnum">{page * PAGE + 1}–{Math.min(rows.length, page * PAGE + PAGE)} de {rows.length}</span>
               <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -203,10 +217,11 @@ export default function Leads() {
         {sel.length > 0 && (
           <motion.div className="bulk" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }} transition={{ duration: 0.3, ease }}>
             <b className="tnum">{sel.length} selecionado{sel.length > 1 ? 's' : ''}</b>
+            <AskClaude kind="presente" leads={sel} label="Criar presentes" />
             <AskClaude kind="previa" leads={sel} label="Prévias com o Claude" />
             <AskClaude kind="analise" leads={sel} label="Analisar com o Claude" />
             <Popover align="right" trigger={(t) => <button type="button" className="btn btn-ghost btn-sm" onClick={t}>Mover para…<ChevronDown size={13} /></button>}>
-              {(close) => STAGES.map((s) => <button type="button" key={s.id} className="opt" onClick={() => { actions.moveLeads(sel, s.id); toast(`${sel.length} movidos para ${s.name}`); setSel([]); close(); }}><i style={{ width: 8, height: 8, borderRadius: 9, background: s.color }} />{s.name}</button>)}
+              {(close) => STAGES.map((s) => <button type="button" key={s.id} className="opt" onClick={() => { close(); if (s.id === 'lost') { setPerder(sel); return; } actions.moveLeads(sel, s.id); toast(`${sel.length} movidos para ${s.name}`); setSel([]); }}><i style={{ width: 8, height: 8, borderRadius: 9, background: s.color }} />{s.name}</button>)}
             </Popover>
             <Popover align="right" trigger={(t) => <button type="button" className="btn btn-ghost btn-sm" onClick={t}><Tag size={13} />Etiqueta</button>}>
               {(close) => ['Premium', 'Indicação', 'Urgente', 'Recorrente', 'Grande porte'].map((tg) => <button type="button" key={tg} className="opt" onClick={() => { actions.tagLeads(sel, tg); toast(`Etiqueta "${tg}" aplicada`); close(); }}>{tg}</button>)}
@@ -216,6 +231,8 @@ export default function Leads() {
           </motion.div>
         )}
       </AnimatePresence>
+      <Mensagem lead={msg} open={!!msg} onClose={() => setMsg(null)} />
+      <Perder leads={perder} onClose={() => { setPerder(null); setSel([]); }} />
     </div>
   );
 }

@@ -1,39 +1,28 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowRight, ExternalLink } from 'lucide-react';
-import { webUrl } from '../data/intelligence';
-import { radar2 } from '../data/radar2';
+// Aba Negócio: a oferta Vitrine com preço, o que foi achado neste lead e o próximo passo com botão.
+import React from 'react';
+import { Check, FileText, Gift, MessageCircle } from 'lucide-react';
 import { useStore } from '../data/store';
+import { ESCOPO, OFERTA, problemas, reais } from '../data/comercial';
 
-const serviceFor = (lead, intelligence) => {
-  const checks = intelligence?.audit?.checks || {};
-  if (checks.mobileViewport?.passed === false || checks.viewport?.passed === false) return { name: 'Experiência no celular', why: 'A configuração mobile merece revisão na auditoria básica.' };
-  if (checks.contact?.passed === false || checks.contactChannel?.passed === false) return { name: 'Caminho de contato', why: 'O caminho até o contato merece revisão no site.' };
-  if (lead.analysis?.services?.length) return { name: typeof lead.analysis.services[0] === 'string' ? lead.analysis.services[0] : lead.analysis.services[0].name, why: 'Sugestão registrada na análise anterior. Confirmar com a agência antes de propor.' };
-  return null;
-};
-
-export default function BusinessLead({ lead, onInvestigate }) {
-  const live = useStore((state) => state.session.mode === 'api');
-  const [intelligence, setIntelligence] = useState(lead.intelligence);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (!live) return undefined;
-    let active = true;
-    radar2(`/leads/${lead.id}`).then((data) => { if (active) setIntelligence(data); }, (e) => { if (active) setError(e.message); });
-    return () => { active = false; };
-  }, [lead.id, live]);
-  const score = intelligence?.score;
-  const needs = (score?.criteria || []).filter((item) => item.status === 'verified' && item.value != null && item.dimension === 'need');
-  const offer = serviceFor(lead, intelligence);
-  return <section className="business-lead">
-    <header className="business-hero"><span className="label">Plano comercial · uso interno</span><h2>{score?.provisional ? 'Investigar antes de propor' : score?.priority || 'Qualificação pendente'}</h2><p>Oportunidade calculada a partir das fontes disponíveis. Interesse em contratar só pode ser confirmado em conversa.</p><div className="intel-facts"><span>Oportunidade <b>{score?.overall ?? '—'}</b></span><span>Cobertura <b>{score?.coverage == null ? '—' : `${score.coverage}%`}</b></span><span>Confiança <b>{score?.confidence == null ? '—' : `${score.confidence}%`}</b></span></div></header>
-    <div className="business-grid">
-      <article className="business-card"><small>01 / Necessidades verificadas</small><h3>Onde há espaço</h3>{needs.length ? <ul>{needs.slice(0, 4).map((n) => <li key={n.id}>{n.reason}{webUrl(n.sourceUrl) && <a href={webUrl(n.sourceUrl)} target="_blank" rel="noopener noreferrer" aria-label="Abrir fonte"><ExternalLink size={13} /></a>}</li>)}</ul> : <p>Nenhuma necessidade confirmada. A ausência de dado não prova uma falha.</p>}</article>
-      <article className="business-card"><small>02 / Oferta de entrada</small><h3>{offer?.name || 'Ainda não definida'}</h3><p>{offer?.why || 'Investigue as evidências e escolha um serviço compatível com a necessidade real.'}</p></article>
-      <article className="business-card"><small>03 / Primeiro contato</small><h3>Uma conversa objetiva</h3><p>{needs.length ? `Mencione um ponto observado na ${lead.name} e pergunte se faz sentido conversar sobre ele. Revise a fonte antes do envio.` : 'Descubra primeiro quem cuida do digital da empresa e se existe alguma prioridade atual.'}</p><p className="faint">Nenhuma mensagem é enviada por esta ficha.</p></article>
-      <article className="business-card"><small>04 / Próxima ação</small><h3>{needs.length ? 'Preparar material específico' : 'Completar investigação'}</h3><p>{needs.length ? 'Abra as evidências e revise o diagnóstico privado antes de compartilhar.' : 'Faça uma coleta nova e confira site, reputação e contato nas fontes originais.'}</p><button className="btn btn-ghost btn-sm" type="button" onClick={onInvestigate}>Abrir inteligência <ArrowRight size={13} /></button></article>
+export default function BusinessLead({ lead, venda, onProposta, onMensagem, onPresente, pedido }) {
+  const v = useStore((s) => s.settings.vitrine) || OFERTA;
+  const p = problemas(lead).slice(0, 3), presente = useStore((s) => s.presentes.find((x) => x.lead === lead.id));
+  const passo = lead.blocked || lead.stage === 'lost' ? null
+    : ['qual', 'prop', 'won'].includes(lead.stage) ? null
+      : !lead.presente ? { t: pedido ? 'O presente está na fila do Claude' : 'Criar o presente', d: pedido ? 'Diga a ele: “Faz os pedidos do Radar”.' : 'É ele que abre a conversa.', bt: !pedido && <button type="button" className="btn btn-primary" onClick={onPresente}><Gift size={15} />Criar presente</button> }
+        : !lead.lastContactAt ? { t: 'Mandar a 1ª mensagem', d: 'Curta, sem link. O presente vai depois do “pode”.', bt: <button type="button" className="btn btn-primary" onClick={() => onMensagem({ inicial: 'primeira' })}><MessageCircle size={15} />Mandar mensagem</button> }
+          : lead.stage === 'accepted' && !lead.presenteEnviado ? { t: 'Mandar o presente', d: 'A loja aceitou receber.', bt: <button type="button" className="btn btn-primary" onClick={() => onMensagem({ inicial: 'presente' })}><Gift size={15} />Mandar o link</button> }
+            : presente?.aberturas ? { t: 'Abriu o presente. Hora de propor.', d: `${presente.aberturas} ${presente.aberturas === 1 ? 'abertura' : 'aberturas'}.`, bt: <button type="button" className="btn btn-primary" onClick={onProposta}><FileText size={15} />Gerar proposta</button> }
+              : { t: 'Esperar a resposta', d: 'O retorno já está programado.' };
+  return (
+    <div className="negocio">
+      {passo && <section className="bloco destaque"><div><span className="label">Próximo passo</span><h3>{passo.t}</h3><p className="muted">{passo.d}</p></div>{passo.bt}</section>}
+      {['qual', 'prop', 'won'].includes(lead.stage) && <section className="bloco"><h3>Venda</h3>{venda}</section>}
+      <section className="bloco"><h3>O que achamos nesta loja</h3>
+        {p.length ? <ol className="achados">{p.map((x) => <li key={x.id}>{x.texto}</li>)}</ol> : <p className="muted">Nada confirmado ainda. Investigue a empresa na aba Inteligência ou anote o que você viu no Google.</p>}</section>
+      <section className="bloco"><div className="bloco-h"><h3>{OFERTA.nome}</h3><span className="preco-v"><strong>{reais(v.implantacao)}</strong> + {reais(v.mensalidade)}/mês</span></div>
+        <p className="muted">Ou {OFERTA.parcelas}× {reais(v.valorParcela)}. No ar em {OFERTA.prazoDias} dias úteis, contrato de {OFERTA.vigenciaMeses} meses.</p>
+        <ul className="limpa">{ESCOPO.map((e) => <li key={e.parte}><Check size={14} /><span><b>{e.parte}.</b> {e.uma}</span></li>)}</ul></section>
     </div>
-    {error && <p role="alert" className="intel-error">{error}</p>}
-    <p className="faint">Preço, orçamento, objeções e capacidade financeira dependem de informação da agência ou da conversa com o cliente.</p>
-  </section>;
+  );
 }

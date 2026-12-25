@@ -71,7 +71,9 @@ say "Construindo e subindo (a primeira vez leva alguns minutos)"
 if [ -n "$(docker compose -p teleios-radar ps -q radar 2>/dev/null)" ]; then
   bash deploy/radar2.sh
 else
-  RADAR2_BACKUP_CONFIRMED=1 docker compose -p teleios-radar -f docker-compose.yml -f docker-compose.vps.yml up -d --build </dev/null
+  bash deploy/preparar.sh || true
+  EXTRA=(); [ -f docker-compose.publico.yml ] && EXTRA=(-f docker-compose.publico.yml)
+  RADAR2_BACKUP_CONFIRMED=1 docker compose -p teleios-radar -f docker-compose.yml -f docker-compose.vps.yml "${EXTRA[@]}" up -d --build </dev/null
 fi
 
 say "Esperando o Radar responder"
@@ -89,6 +91,8 @@ if [ "${AUTO_UPDATE:-1}" = 1 ] && [ ! -f /etc/cron.d/teleios-radar ]; then
   chmod 644 /etc/cron.d/teleios-radar
   echo "Atualização automática ligada (branch $BRANCH, a cada 5 minutos). Para desligar: rm /etc/cron.d/teleios-radar"
 fi
+
+bash deploy/preparar.sh conferir || true
 
 say "Pronto"
 echo "Painel:    https://$DOMAIN"

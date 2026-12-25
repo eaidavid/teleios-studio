@@ -7,7 +7,7 @@ import { actions, useStore } from '../data/store';
 import { AskClaude } from '../components/ClaudeQueue';
 import BriefButton from '../components/BriefButton';
 import { useApp } from '../App';
-import { Avatar, Segmented, ease, toast } from '../components/ui';
+import { Avatar, Segmented, Select, confirmar, ease, toast } from '../components/ui';
 import Preview from '../sites/Preview';
 import Wizard from '../sites/Wizard';
 import { ANIMS, BLOCKS, FONTS, FOOTERS, HEROES, TEXTS, generateDesign } from '../sites/generator';
@@ -73,11 +73,9 @@ export default function Sites() {
   };
 
   const leadPicker = (
-    <label className="field" style={{ minWidth: 260 }}><span>Empresa</span>
-      <select id="site-lead" className="select" value={leadId} onChange={(e) => setLeadId(+e.target.value)}>
-        {leads.map((l) => <option key={l.id} value={l.id}>{sites.some((s) => s.lead === l.id) ? '● ' : ''}{l.name}</option>)}
-      </select>
-    </label>
+    <div className="field" style={{ minWidth: 260 }}><span>Empresa</span>
+      <Select id="site-lead" label="Empresa" busca value={leadId} onChange={setLeadId} options={leads.map((l) => ({ value: l.id, label: l.name, hint: [l.city, sites.some((s) => s.lead === l.id) && 'com prévia'].filter(Boolean).join(', '), dot: sites.some((s) => s.lead === l.id) ? 'var(--green)' : undefined }))} />
+    </div>
   );
 
   return (
@@ -148,9 +146,7 @@ export default function Sites() {
                     <GripVertical size={14} className="faint" /><span className="grow">{BLOCKS[b].label}</span>
                     <button type="button" className="btn-icon sm" aria-label={d.on[b] ? `Esconder ${BLOCKS[b].label}` : `Mostrar ${BLOCKS[b].label}`} onClick={() => set({ on: { ...d.on, [b]: !d.on[b] } })}>{d.on[b] ? <Eye size={13} /> : <EyeOff size={13} />}</button>
                     {d.on[b] && Object.keys(BLOCKS[b].variants).length > 1 && (
-                      <select className="select" style={{ height: 32, fontSize: 12, flexBasis: '100%' }} value={d.variants[b]} onChange={(e) => setAnim({ variants: { ...d.variants, [b]: e.target.value } })} aria-label={`Estilo de ${BLOCKS[b].label}`} onPointerDown={(e) => e.stopPropagation()}>
-                        {Object.entries(BLOCKS[b].variants).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                      </select>
+                      <span style={{ flexBasis: '100%' }} onPointerDown={(e) => e.stopPropagation()}><Select id={`var-${b}`} label={`Estilo de ${BLOCKS[b].label}`} value={d.variants[b]} onChange={(v) => setAnim({ variants: { ...d.variants, [b]: v } })} options={Object.entries(BLOCKS[b].variants).map(([k, l]) => ({ value: k, label: l }))} /></span>
                     )}
                   </Reorder.Item>
                 ))}
@@ -199,7 +195,7 @@ function ClaudeSite({ site, lead, picker }) {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <a className="btn btn-ghost" href={site.url} target="_blank" rel="noreferrer">Abrir em nova aba</a>
         <button type="button" className="btn btn-ghost" onClick={copy}><Copy size={15} />Copiar link</button>
-        <button type="button" className="btn btn-ghost" onClick={() => { if (!site.direction?.builder && !confirm('Esta prévia foi feita pelo Claude. Gerar outra versão pelo construtor vai substituí-la. Continuar?')) return; actions.buildPremium(lead.id, { ...(site.direction || {}), seed: Date.now() }).then(() => { setV((x) => x + 1); toast('Nova versão montada'); }, (e) => toast(e.message)); }}><Wand2 size={15} />Outra versão</button>
+        <button type="button" className="btn btn-ghost" onClick={async () => { if (!site.direction?.builder && !(await confirmar('Esta prévia foi feita pelo Claude. Outra versão do construtor vai substituí-la.', { sim: 'Substituir', perigo: true }))) return; actions.buildPremium(lead.id, { ...(site.direction || {}), seed: Date.now() }).then(() => { setV((x) => x + 1); toast('Nova versão montada'); }, (e) => toast(e.message)); }}><Wand2 size={15} />Outra versão</button>
         <BriefButton lead={lead} className="btn btn-ghost" label="MD para o Claude" />
         <button type="button" className="btn btn-primary" onClick={() => { actions.markSiteSent(site); copy(); toast('Marcada como enviada. O link foi copiado para mandar no WhatsApp.'); }}><Send size={15} />Enviar ao lead</button>
       </div>
